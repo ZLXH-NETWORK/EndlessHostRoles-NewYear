@@ -65,6 +65,9 @@ internal static class ControllerManagerUpdatePatch
             bool inGame = GameStates.IsInGame;
             bool isMeeting = GameStates.IsMeeting;
 
+            if (Input.GetKeyDown(KeyCode.F2) && !Input.GetKey(KeyCode.LeftControl) && !Input.GetKey(KeyCode.RightControl))
+                CleanScreenshot.TryCapture();
+
             if (clientControlGUI)
             {
                 if (!chatIsOpen 

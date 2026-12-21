@@ -228,6 +228,7 @@ public class Main : BaseUnityPlugin
     public static ConfigEntry<bool> GM { get; private set; }
     public static ConfigEntry<bool> UnlockFps { get; private set; }
     public static ConfigEntry<bool> ShowFps { get; private set; }
+    public static ConfigEntry<bool> EnablePhotoMode { get; private set; }
     public static ConfigEntry<bool> AutoStart { get; private set; }
     public static ConfigEntry<bool> AutoPlayAgain { get; private set; }
     public static ConfigEntry<bool> ForceOwnLanguage { get; private set; }
@@ -391,6 +392,7 @@ public class Main : BaseUnityPlugin
         GM = Config.Bind("Client Options", "GM", false);
         UnlockFps = Config.Bind("Client Options", "UnlockFPS", false);
         ShowFps = Config.Bind("Client Options", "ShowFPS", false);
+        EnablePhotoMode = Config.Bind("Client Options", "EnablePhotoMode", true);
         AutoStart = Config.Bind("Client Options", "AutoStart", false);
         AutoPlayAgain = Config.Bind("Client Options", "AutoPlayAgain", false);
         ForceOwnLanguage = Config.Bind("Client Options", "ForceOwnLanguage", false);

@@ -278,7 +278,8 @@ namespace EHR
             catch { }
         }
 
-        protected void CreateNetObject(string sprite, Vector2 position, IEnumerable<PlayerControl> hideFrom = null, PlayerControl onlyVisibleTo = null)
+        protected void CreateNetObject(string sprite, Vector2 position, IEnumerable<PlayerControl> hideFrom = null, PlayerControl onlyVisibleTo = null,
+            Func<bool> stillNeeded = null, Action onReady = null)
         {
             if (GameStates.IsEnded || !AmongUsClient.Instance.AmHost || TryReusePooledObject(sprite, position)) return;
             
@@ -305,6 +306,7 @@ namespace EHR
 
                 var qa = DataFlagRateLimiter.Enqueue(() =>
                 {
+                    if (stillNeeded?.Invoke() == false) return;
                     playerControl = Object.Instantiate(AmongUsClient.Instance.PlayerPrefab, Vector2.zero, Quaternion.identity);
                     playerControl.PlayerId = 254;
                     playerControl.isNew = false;
@@ -344,7 +346,7 @@ namespace EHR
                 });
 
                 yield return qa.Wait();
-                if (qa.Dropped) yield break;
+                if (qa.Dropped || stillNeeded?.Invoke() == false) yield break;
 
                 if (PlayerControl.AllPlayerControls.Contains(playerControl))
                     PlayerControl.AllPlayerControls.Remove(playerControl);
@@ -360,6 +362,7 @@ namespace EHR
                 AllObjects.Add(this);
 
                 yield return new WaitForSecondsRealtime(0.1f);
+                if (stillNeeded?.Invoke() == false) yield break;
 
                 if (PlayerControl.AllPlayerControls.Count > 1)
                 {
@@ -377,7 +380,7 @@ namespace EHR
                             stream.EndMessage();
                             qa = DataFlagRateLimiter.Enqueue(() => AmongUsClient.Instance.SendOrDisconnect(stream), cleanup: stream.Recycle);
                             yield return qa.Wait();
-                            if (qa.Dropped) yield break;
+                            if (qa.Dropped || stillNeeded?.Invoke() == false) yield break;
                             messages = 0;
                             stream.Clear(SendOption.Reliable);
                             stream.StartMessage(26);
@@ -410,7 +413,7 @@ namespace EHR
                     qa = DataFlagRateLimiter.Enqueue(() => AmongUsClient.Instance.SendOrDisconnect(stream));
                     yield return qa.Wait();
                     stream.Recycle();
-                    if (qa.Dropped) yield break;
+                    if (qa.Dropped || stillNeeded?.Invoke() == false) yield break;
                 }
 
                 playerControl.CachedPlayerData = PlayerControl.LocalPlayer.Data;
@@ -427,7 +430,7 @@ namespace EHR
                 {
                     yield return DataFlagRateLimiter.Enqueue(() =>
                     {
-                        if (!playerControl) return;
+                        if (!playerControl || stillNeeded?.Invoke() == false) return;
                         
                         string name = PlayerControl.LocalPlayer.Data.Outfits[PlayerOutfitType.Default].PlayerName;
                         int colorId = PlayerControl.LocalPlayer.Data.Outfits[PlayerOutfitType.Default].ColorId;
@@ -482,6 +485,7 @@ namespace EHR
 
                         sender.EndMessage();
                         sender.SendMessage();
+                        onReady?.Invoke();
                     }).Wait();
                 }
             }

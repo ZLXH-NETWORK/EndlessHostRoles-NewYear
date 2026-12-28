@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace EHR.Gamemodes;
 
-public static class NianHunt
+public static partial class NianHunt
 {
     private enum Stage : byte { Briefing, Hunt, Vigil, Ended }
 
@@ -150,6 +150,7 @@ public static class NianHunt
             .SetColor(color).SetGameMode(mode).SetValueFormat(OptionFormat.Times);
         HunterRespawnProtectionOption = new IntegerOptionItem(69_227_023, "NianHunt.HunterRespawnProtection", new(0, 30, 1), 3, tab)
             .SetColor(color).SetGameMode(mode).SetValueFormat(OptionFormat.Seconds);
+        SetupItemOptions(tab, color);
     }
 
     public static void Init()
@@ -198,6 +199,10 @@ public static class NianHunt
         OriginalNames.Clear();
         PrivateNameplates.Clear();
         Firecrackers.Clear();
+        ResetItems();
+        DamageDealt.Clear();
+        HunterKillsByNian.Clear();
+        FinalBlowHunterId = byte.MaxValue;
 
         List<PlayerControl> players = Main.CachedAlivePlayerControls().Where(x => !ChatCommands.Spectators.Contains(x.PlayerId)).ToList();
         if (players.Count < 2)
@@ -222,7 +227,10 @@ public static class NianHunt
             PlayerRoster.UnionWith(players.Where(x => !NianIds.Contains(x.PlayerId)).Select(x => x.PlayerId));
             foreach (byte playerId in PlayerRoster) HunterHealth[playerId] = HunterMaxHealth;
             foreach (PlayerControl player in players)
+            {
                 OriginalNames[player.PlayerId] = Main.AllPlayerNames.GetValueOrDefault(player.PlayerId, player.Data.PlayerName);
+                DamageDealt[player.PlayerId] = 0;
+            }
             foreach (PlayerControl nian in nianPlayers)
             {
                 NianHealth[nian.PlayerId] = MaxHealth;
@@ -271,8 +279,16 @@ public static class NianHunt
 
         if (IsAnyNian(player.PlayerId))
         {
+            if (CrossesSeal(player.PlayerId, player.Pos())) return;
             RepelHunters(player);
             ThrowCooldownsUntil[player.PlayerId] = Utils.TimeStamp + (long)abilityCooldown;
+            return;
+        }
+
+        if (!PlayerRoster.Contains(player.PlayerId)) return;
+        if (HeldEnvelopes.Contains(player.PlayerId))
+        {
+            if (TryPlaceEnvelope(player)) ThrowCooldownsUntil[player.PlayerId] = Utils.TimeStamp + ThrowCooldown;
             return;
         }
 
@@ -342,26 +358,34 @@ public static class NianHunt
     private static bool TryAttackHunter(PlayerControl nian, PlayerControl hunter)
     {
         if (!AmongUsClient.Instance.AmHost || !CanUseKillButton(nian.PlayerId) || !PlayerRoster.Contains(hunter.PlayerId)
-            || !hunter.IsAlive()) return false;
+            || !hunter.IsAlive() || CrossesSeal(nian.PlayerId, nian.Pos())) return false;
 
         float now = Time.time;
         if (HunterRespawnProtectedUntil.GetValueOrDefault(hunter.PlayerId) > now) return false;
         float cooldown = GetNianAttackCooldown(nian.PlayerId);
         if (NianLastAttackTimes.TryGetValue(nian.PlayerId, out float lastAttack) && now - lastAttack < cooldown) return false;
+        int oldHealth = HunterHealth.GetValueOrDefault(hunter.PlayerId, HunterMaxHealth);
+        if (oldHealth <= 0) return false;
         NianLastAttackTimes[nian.PlayerId] = now;
         Main.KillTimers[nian.PlayerId] = cooldown;
         nian.SetKillCooldownNonSync(cooldown);
-        int health = Mathf.Max(0, HunterHealth.GetValueOrDefault(hunter.PlayerId, HunterMaxHealth) - NianAttackDamageOption.GetInt());
+        int health = Mathf.Max(0, oldHealth - NianAttackDamageOption.GetInt());
         HunterHealth[hunter.PlayerId] = health;
+        RecordDamage(nian.PlayerId, oldHealth - health);
+        if (health == 0) HunterKillsByNian[nian.PlayerId] = HunterKillsByNian.GetValueOrDefault(nian.PlayerId) + 1;
         SyncState();
         hunter.RpcSetName(GetNameplateText(hunter));
         Utils.NotifyRoles(SpecifyTarget: hunter, SendOption: SendOption.None);
         hunter.Notify(Translator.GetString("NianHunt.HunterHit")
-            .Replace("{0}", NianAttackDamageOption.GetInt().ToString())
+            .Replace("{0}", (oldHealth - health).ToString())
             .Replace("{1}", health.ToString())
             .Replace("{2}", HunterMaxHealth.ToString()));
 
-        if (health <= 0) nian.Kill(hunter);
+        if (health <= 0)
+        {
+            ClearHunterItems(hunter.PlayerId);
+            nian.Kill(hunter);
+        }
         return true;
     }
 
@@ -452,6 +476,7 @@ public static class NianHunt
 
             if (CurrentStage != Stage.Hunt) return;
 
+            UpdateItems();
             HuntRemaining = Mathf.Max(0f, HuntRemaining - Time.fixedDeltaTime);
             if (syncTick)
             {
@@ -475,6 +500,7 @@ public static class NianHunt
                 {
                     firecracker.SetInactive();
                     byte nianId = hitNian.PlayerId;
+                    if (firecracker.IsFrozen) FreezeNian(hitNian);
                     if (RageShields.TryGetValue(nianId, out int shieldHits) && shieldHits > 0)
                     {
                         RageShields[nianId] = shieldHits - 1;
@@ -484,11 +510,13 @@ public static class NianHunt
                         continue;
                     }
 
-                    int health = Mathf.Max(0, NianHealth.GetValueOrDefault(hitNian.PlayerId, MaxHealth) - Mathf.RoundToInt(Damage));
+                    int oldHealth = NianHealth.GetValueOrDefault(nianId, MaxHealth);
+                    int health = Mathf.Max(0, oldHealth - Mathf.RoundToInt(Damage));
                     NianHealth[nianId] = health;
+                    RecordDamage(firecracker.ThrowerId, oldHealth - health);
                     if (health > 0 && health <= RageHealthOption.GetInt()) TryEnterRage(hitNian);
                     firecracker.Thrower?.Notify(Translator.GetString("NianHunt.Hit")
-                        .Replace("{0}", Mathf.RoundToInt(Damage).ToString())
+                        .Replace("{0}", (oldHealth - health).ToString())
                         .Replace("{1}", health.ToString())
                         .Replace("{2}", MaxHealth.ToString()));
                     SyncState();
@@ -496,7 +524,7 @@ public static class NianHunt
                     Utils.FlashColor(new(1f, 0.2f, 0.1f, 0.35f), 0.35f);
                     if (health <= 0)
                     {
-                        DefeatNian(hitNian);
+                        DefeatNian(hitNian, firecracker.ThrowerId);
                         if (CurrentStage != Stage.Hunt) return;
                     }
                 }
@@ -553,6 +581,7 @@ public static class NianHunt
         BriefingOriginalSpeeds.Clear();
         SyncState();
         PlaceNiansAwayFromHunters();
+        StartItemWaves();
         UpdateVanillaNameplates();
         foreach (PlayerControl player in Main.EnumerateAlivePlayerControls())
         {
@@ -651,6 +680,7 @@ public static class NianHunt
             if (!player || player.Data.Disconnected || player.IsAlive() || RespawnTimes.ContainsKey(id)
                 || RespawnsInProgress.Contains(id) || HunterRespawnsUsed.GetValueOrDefault(id) >= HunterRespawnLimitOption.GetInt()) continue;
             RespawnTimes[id] = now + (long)RespawnDelay;
+            ClearHunterItems(id);
             player.ExileTemporarily();
             Logger.Info($"{Main.AllPlayerNames.GetValueOrDefault(id, id.ToString())} will respawn in {RespawnDelay:0}s", "NianHunt");
         }
@@ -729,7 +759,7 @@ public static class NianHunt
         }
     }
 
-    private static void DefeatNian(PlayerControl nian)
+    private static void DefeatNian(PlayerControl nian, byte throwerId)
     {
         if (CurrentStage != Stage.Hunt) return;
         TargetArrow.RemoveAllTarget(nian.PlayerId);
@@ -741,8 +771,10 @@ public static class NianHunt
             .All(id => !Utils.GetPlayerById(id) || !Utils.GetPlayerById(id).IsAlive());
         if (allNiansDefeated)
         {
+            FinalBlowHunterId = PlayerRoster.Contains(throwerId) ? throwerId : byte.MaxValue;
             CurrentStage = Stage.Vigil;
             VigilRemaining = VigilDuration;
+            ResetItems();
             foreach (Firecracker firecracker in Firecrackers) firecracker.SetInactive();
             foreach (byte hunterId in PlayerRoster)
                 foreach (byte nianId in NianIds) TargetArrow.Remove(hunterId, nianId);
@@ -774,6 +806,7 @@ public static class NianHunt
             CustomWinnerHolder.WinnerIds = NianIds.ToHashSet();
             Main.DoBlockNameChange = true;
             RestoreAllNames();
+            FinalizeRoundItems();
             return true;
         }
 
@@ -783,6 +816,7 @@ public static class NianHunt
             CustomWinnerHolder.WinnerIds = Main.CachedAlivePlayerControls().Where(x => !IsAnyNian(x.PlayerId) && !ChatCommands.Spectators.Contains(x.PlayerId)).Select(x => x.PlayerId).ToHashSet();
             Main.DoBlockNameChange = true;
             RestoreAllNames();
+            FinalizeRoundItems();
             return true;
         }
         return false;
@@ -842,7 +876,8 @@ public static class NianHunt
             string rage = RageShields.TryGetValue(player.PlayerId, out int shieldHits)
                 ? $"\n<size=70%><color=#ff9933>{Translator.GetString("NianHunt.RageStatus").Replace("{0}", shieldHits.ToString())}</color></size>"
                 : string.Empty;
-            return $"<size=150%><color=#ff2020>{Translator.GetString("NianHunt.NianRole")}</color></size>\n<size=75%>{tracker}{bar} <color=#ffffff>{nianHealth}/{MaxHealth}</color></size>{rage}{movementLock}";
+            string itemNotice = includePrivateTracking ? GetNianItemNotice(player.PlayerId) : string.Empty;
+            return $"<size=150%><color=#ff2020>{Translator.GetString("NianHunt.NianRole")}</color></size>\n<size=75%>{tracker}{bar} <color=#ffffff>{nianHealth}/{MaxHealth}</color></size>{rage}{movementLock}{itemNotice}";
         }
 
         if (IsAnyNian(player.PlayerId))
@@ -859,7 +894,9 @@ public static class NianHunt
             : string.Empty;
         string hunterArrows = includePrivateTracking ? TargetArrow.GetArrows(player, NianIds.ToArray()) : string.Empty;
         string hunterTracker = string.IsNullOrEmpty(hunterArrows) ? string.Empty : $"<color=#ffd54a>{hunterArrows}</color> ";
-        return $"{name}\n<size=65%>{hunterTracker}{hunterBar} <color=#ffffff>{health}/{HunterMaxHealth}</color>{vigilTimer}</size>";
+        string items = includePrivateTracking && CurrentStage == Stage.Hunt && player.IsAlive()
+            ? GetItemStatusText(player.PlayerId) : string.Empty;
+        return $"{name}\n<size=65%>{hunterTracker}{hunterBar} <color=#ffffff>{health}/{HunterMaxHealth}</color>{vigilTimer}{items}</size>";
     }
 
     private static string FormatTime(float time)
@@ -881,7 +918,13 @@ public static class NianHunt
     {
         if (!AmongUsClient.Instance.AmHost) return;
         PlayerControl nian = Utils.GetPlayerById(playerId);
-        if (nian) nian.RpcSetName(GetNameplateText(nian));
+        if (!nian) return;
+        nian.RpcSetName(GetNameplateText(nian));
+        if (nian.IsAlive() && (ItemStatus(playerId) & 56) != 0)
+        {
+            PrivateNameplates.Remove(playerId);
+            SetPrivateNameplate(nian, GetNameplateText(nian, includePrivateTracking: true));
+        }
     }
 
     private static void RestoreAllNames()
@@ -909,7 +952,8 @@ public static class NianHunt
     private static void ApplyNianSpeed(PlayerControl nian)
     {
         float speed = RageShields.ContainsKey(nian.PlayerId) ? RageSpeedOption.GetFloat() : NianSpeed;
-        Main.AllPlayerSpeed[nian.PlayerId] = NianMoveLockRemaining > 0f ? 0f : Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod) * speed;
+        Main.AllPlayerSpeed[nian.PlayerId] = NianMoveLockRemaining > 0f || FrozenNians.ContainsKey(nian.PlayerId)
+            ? 0f : Main.RealOptionsData.GetFloat(FloatOptionNames.PlayerSpeedMod) * speed;
         nian.MarkDirtySettings();
     }
 
@@ -956,7 +1000,15 @@ public static class NianHunt
             for (int i = 0; i < rageCount; i++)
                 RageShields[reader.ReadByte()] = reader.ReadPackedInt32();
         }
-        ApplyNianSpeed();
+        DamageDealt.Clear();
+        if (reader.BytesRemaining > 0)
+        {
+            int count = reader.ReadPackedInt32();
+            for (int i = 0; i < count; i++)
+                DamageDealt[reader.ReadByte()] = reader.ReadPackedInt32();
+        }
+        ReadItemStatuses(reader);
+        ReadResultDetails(reader);
     }
 
     private static void SyncState()
@@ -990,6 +1042,14 @@ public static class NianHunt
             data.Add(playerId);
             data.Add(shieldHits);
         }
+        data.Add(DamageDealt.Count);
+        foreach ((byte id, int damage) in DamageDealt)
+        {
+            data.Add(id);
+            data.Add(damage);
+        }
+        WriteItemStatuses(data);
+        WriteResultDetails(data);
         Utils.SendRPC(CustomRPC.NianHuntSync, data.ToArray());
     }
 
@@ -997,8 +1057,10 @@ public static class NianHunt
     {
         private Vector2 Direction;
         public PlayerControl Thrower;
+        public byte ThrowerId;
         private float Lifetime;
         public bool Active;
+        public bool IsFrozen;
         protected override bool ConstantlyChangesPosition => Active;
 
         public Firecracker(Vector2 position, Vector2 direction, PlayerControl thrower)
@@ -1012,6 +1074,8 @@ public static class NianHunt
             TP(position);
             Direction = direction;
             Thrower = thrower;
+            ThrowerId = thrower.PlayerId;
+            IsFrozen = HeldIceFirecrackers.Remove(thrower.PlayerId);
             Lifetime = 3f;
             Active = true;
         }

@@ -21,10 +21,12 @@ internal static class EndGamePatch
     public static Dictionary<byte, string> SummaryText = [];
     public static string KillLog = string.Empty;
     public static string RoleChangeLog = string.Empty;
+    public static string NianHuntDamageText = string.Empty;
 
     public static void Postfix()
     {
         GameStates.InGame = false;
+        NianHuntDamageText = Options.CurrentGameMode == CustomGameMode.NianHunt ? NianHunt.DamageSummary() : string.Empty;
 
         Logger.Info("-----------Game over-----------", "Phase");
 
@@ -507,22 +509,27 @@ internal static class SetEverythingUpPatch
             
             yield return null;
 
-            StringBuilder sb = new($"<font=\"DIN_Pro_Bold_700 SDF\">{GetString("RoleSummaryText")}\n<b>");
+            bool isNianHuntSummary = Options.CurrentGameMode == CustomGameMode.NianHunt;
+            StringBuilder sb = new("<font=\"DIN_Pro_Bold_700 SDF\">");
+            if (isNianHuntSummary) sb.Append(EndGamePatch.NianHuntDamageText);
+            else sb.Append(GetString("RoleSummaryText")).Append("\n<b>");
             List<byte> cloneRoles = [.. Main.PlayerStates.Keys];
 
-            foreach (byte id in Main.WinnerList)
+            if (!isNianHuntSummary)
             {
-                try
+                foreach (byte id in Main.WinnerList)
                 {
-                    if (EndGamePatch.SummaryText[id].Contains("<INVALID:NotAssigned>")) continue;
+                    try
+                    {
+                        if (EndGamePatch.SummaryText[id].Contains("<INVALID:NotAssigned>")) continue;
 
-                    sb.Append('\n').Append(EndGamePatch.SummaryText[id]);
-                    cloneRoles.Remove(id);
+                        sb.Append('\n').Append(EndGamePatch.SummaryText[id]);
+                        cloneRoles.Remove(id);
+                    }
+                    catch { }
                 }
-                catch { }
+                sb.Append("</b>\n");
             }
-
-            sb.Append("</b>\n");
             
             yield return null;
 
@@ -621,6 +628,8 @@ internal static class SetEverythingUpPatch
                     foreach (byte id in list.Where(EndGamePatch.SummaryText.ContainsKey)) sb.Append('\n').Append(EndGamePatch.SummaryText[id]);
                     break;
                 }
+                case CustomGameMode.NianHunt:
+                    break;
                 default:
                 {
                     foreach (byte id in cloneRoles)

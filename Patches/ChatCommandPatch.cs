@@ -2955,6 +2955,12 @@ internal static class ChatCommands
 
     private static void LastResultCommand(PlayerControl player, string text, string[] args)
     {
+        if (!string.IsNullOrEmpty(EndGamePatch.NianHuntDamageText))
+        {
+            Utils.SendMessage(EndGamePatch.NianHuntDamageText, player.PlayerId);
+            Utils.ShowLastResult(player.PlayerId);
+            return;
+        }
         Utils.ShowKillLog(player.PlayerId);
         Utils.ShowLastAddOns(player.PlayerId);
         Utils.ShowLastRoles(player.PlayerId);

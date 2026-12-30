@@ -263,6 +263,9 @@ internal static class CheckMurderPatch
                 case CustomGameMode.DoomTag:
                     DoomTag.OnCheckMurder(killer, target);
                     return false;
+                case CustomGameMode.SimonSays:
+                    SimonSays.OnCheckMurder(killer, target);
+                    return false;
                 case CustomGameMode.NianHunt:
                     NianHunt.OnCheckMurder(killer, target);
                     return false;
@@ -1028,6 +1031,10 @@ internal static class ReportDeadBodyPatch
     public static bool Prefix(PlayerControl __instance, [HarmonyArgument(0)] NetworkedPlayerInfo target)
     {
         if (GameStates.IsMeeting || MeetingStarted) return false;
+        
+        if (Options.CurrentGameMode == CustomGameMode.SimonSays)
+            SimonSays.OnMeetingCall(__instance, !target);
+
         if (Options.DisableMeeting.GetBool()) return false;
         if (Options.CurrentGameMode != CustomGameMode.Standard) return false;
         if (Options.DisableReportWhenCC.GetBool() && Camouflage.IsCamouflage) return false;
@@ -1189,22 +1196,24 @@ internal static class ReportDeadBodyPatch
                     return false;
                 }
             }
-
-            if (Options.SyncButtonMode.GetBool() && !target)
+            else // button
             {
-                Logger.Info($"Max buttons: {Options.SyncedButtonCount.GetInt()}, used: {Options.UsedButtonCount}", "ReportDeadBody");
-
-                if (Options.SyncedButtonCount.GetFloat() <= Options.UsedButtonCount)
+                if (Options.SyncButtonMode.GetBool())
                 {
-                    Logger.Info("The ship has no more emergency meetings left", "ReportDeadBody");
-                    Notify("ShipHasNoMoreMeetingsLeft");
-                    return false;
+                    Logger.Info($"Max buttons: {Options.SyncedButtonCount.GetInt()}, used: {Options.UsedButtonCount}", "ReportDeadBody");
+
+                    if (Options.SyncedButtonCount.GetFloat() <= Options.UsedButtonCount)
+                    {
+                        Logger.Info("The ship has no more emergency meetings left", "ReportDeadBody");
+                        Notify("ShipHasNoMoreMeetingsLeft");
+                        return false;
+                    }
+
+                    Options.UsedButtonCount++;
+
+                    if (Math.Abs(Options.SyncedButtonCount.GetFloat() - Options.UsedButtonCount) < 0.5f)
+                        Logger.Info("This was the last allowed emergency meeting", "ReportDeadBody");
                 }
-
-                Options.UsedButtonCount++;
-
-                if (Math.Abs(Options.SyncedButtonCount.GetFloat() - Options.UsedButtonCount) < 0.5f)
-                    Logger.Info("This was the last allowed emergency meeting", "ReportDeadBody");
             }
         }
         catch (Exception e) { ThrowException(e); }
@@ -1619,7 +1628,7 @@ internal static class FixedUpdatePatch
                     GhostRolesManager.AssignGhostRole(__instance);
             }
 
-            if (GameStates.InGame && Options.DontUpdateDeadPlayers.GetBool() && !(__instance.IsHost() && __instance.AmOwner) && !__instance.IsAlive() && !__instance.GetCustomRole().NeedsUpdateAfterDeath() && !__instance.HasAbilityCD() && Options.CurrentGameMode is not CustomGameMode.RoomRush and not CustomGameMode.Quiz)
+            if (GameStates.InGame && Options.DontUpdateDeadPlayers.GetBool() && !(__instance.IsHost() && __instance.AmOwner) && !__instance.IsAlive() && !__instance.GetCustomRole().NeedsUpdateAfterDeath() && !__instance.HasAbilityCD() && Options.CurrentGameMode is not CustomGameMode.RoomRush and not CustomGameMode.Quiz and not CustomGameMode.SimonSays)
             {
                 int buffer = Options.DeepLowLoad.GetBool() ? 150 : 60;
                 DeadBufferTime.TryAdd(id, buffer);
@@ -1627,6 +1636,11 @@ internal static class FixedUpdatePatch
                 if (DeadBufferTime[id] > 0) return;
                 DeadBufferTime[id] = buffer;
             }
+
+#if IL2CPP
+            if (!lowLoad && AmongUsClient.Instance.AmHost && Main.HasPerfectComms)
+                PerfectCommsVoiceIntegration.CheckMuteStateChange(__instance);
+#endif
         }
         catch (Exception e) { ThrowException(e); }
 
@@ -2176,6 +2190,9 @@ internal static class FixedUpdatePatch
                 case CustomGameMode.Snowdown:
                     AdditionalSuffixes.Add(Snowdown.GetSuffix(seer, target));
                     break;
+                case CustomGameMode.SimonSays when self:
+                    AdditionalSuffixes.Add(SimonSays.GetSuffix(seer));
+                    break;
             }
 
             if (MeetingStates.FirstMeeting && Main.ShieldPlayer == target.FriendCode && !string.IsNullOrWhiteSpace(target.FriendCode) && !self && Options.CurrentGameMode is CustomGameMode.Standard or CustomGameMode.SoloPVP or CustomGameMode.FFA)
@@ -2226,7 +2243,7 @@ internal static class FixedUpdatePatch
             
             string suffix = Suffix.ToString().Trim();
             string newLineBeforeSuffix = !(Options.CurrentGameMode == CustomGameMode.BedWars && !self && GameStates.InGame) ? "\n" : " - ";
-            bool noRoleText = GameStates.IsLobby || ChatDuringGame() || Options.CurrentGameMode is CustomGameMode.CaptureTheFlag or CustomGameMode.NaturalDisasters or CustomGameMode.RoomRush or CustomGameMode.KingOfTheZones or CustomGameMode.Quiz or CustomGameMode.TheMindGame or CustomGameMode.BedWars or CustomGameMode.Deathrace or CustomGameMode.Mingle or CustomGameMode.Snowdown or CustomGameMode.DoomTag or CustomGameMode.NianHunt;
+            bool noRoleText = GameStates.IsLobby || ChatDuringGame() || Options.CurrentGameMode is CustomGameMode.CaptureTheFlag or CustomGameMode.NaturalDisasters or CustomGameMode.RoomRush or CustomGameMode.KingOfTheZones or CustomGameMode.Quiz or CustomGameMode.TheMindGame or CustomGameMode.BedWars or CustomGameMode.Deathrace or CustomGameMode.Mingle or CustomGameMode.Snowdown or CustomGameMode.DoomTag or CustomGameMode.SimonSays or CustomGameMode.NianHunt;
             string deathReason = !seer.IsAlive() && seer.KnowDeathReason(target) && !noRoleText ? $"{newLineBeforeSuffix}<size=1.5>『{CustomRoles.Doctor.ColoredTextByRole(GetVitalText(target.PlayerId))}』</size>" : string.Empty;
             
             target.cosmetics.nameText.text = $"{roleText}{realName}{deathReason}{Mark}{newLineBeforeSuffix}{suffix}";

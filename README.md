@@ -2,7 +2,7 @@
 
 **Fork from [EHR (Endless Host Roles)](https://github.com/Gurge44/EndlessHostRoles).**
 
-EndlessHostRoles-NewYear 是 Among Us 的新年主题模组。原项目作者：**Gurge44**；新年版改制：**中立小黑**。本分支以 [EHR v8.1.2](https://github.com/Gurge44/EndlessHostRoles/releases/tag/v8.1.2) 为基础，内部版本号保留为 8.1.2。
+EndlessHostRoles-NewYear 是 Among Us 的新年主题模组。原项目作者：**Gurge44**；新年版改制：**中立小黑**。本分支以 [EHR v8.2.0](https://github.com/Gurge44/EndlessHostRoles/releases/tag/v8.2.0) 为基础，内部版本为 8.2.0。请不要混用 EHR、EHRN 8.1.2 和 EHRN 8.2.0 的模组端 DLL。
 
 ## 新年版内容
 

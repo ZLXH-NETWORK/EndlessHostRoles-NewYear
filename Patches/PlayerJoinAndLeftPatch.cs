@@ -576,6 +576,9 @@ internal static class OnPlayerLeftPatch
                     case CustomGameMode.BedWars:
                         BedWars.OnDisconnect(data.Character);
                         break;
+                    case CustomGameMode.SimonSays:
+                        SimonSays.OnDisconnect(data.Character);
+                        break;
                 }
 
                 if (data.Character.Is(CustomRoles.Lovers) && data.Character.IsAlive())
@@ -751,7 +754,7 @@ internal static class InnerNetClientSpawnPatch
                     if (!AmongUsClient.Instance.IsGameStarted && client.Character)
                     {
                         Main.IsChatCommand = true;
-                        Utils.ShowKillLog(client.Character.PlayerId);
+                        Utils.ShowKillLog(client.Character.PlayerId, MessageImportance.Low);
                     }
                 }, 1f, "DisplayKillLog");
             }
@@ -763,7 +766,7 @@ internal static class InnerNetClientSpawnPatch
                     if (!AmongUsClient.Instance.IsGameStarted && client.Character)
                     {
                         Main.IsChatCommand = true;
-                        Utils.ShowLastAddOns(client.Character.PlayerId);
+                        Utils.ShowLastAddOns(client.Character.PlayerId, MessageImportance.Low);
                     }
                 }, 1.1f, "DisplayLastAddOns");
             }
@@ -775,7 +778,7 @@ internal static class InnerNetClientSpawnPatch
                     if (!AmongUsClient.Instance.IsGameStarted && client.Character)
                     {
                         Main.IsChatCommand = true;
-                        Utils.ShowLastRoles(client.Character.PlayerId);
+                        Utils.ShowLastRoles(client.Character.PlayerId, MessageImportance.Low);
                     }
                 }, 1.2f, "DisplayLastRoles");
             }
@@ -787,7 +790,7 @@ internal static class InnerNetClientSpawnPatch
                     if (!AmongUsClient.Instance.IsGameStarted && client.Character)
                     {
                         Main.IsChatCommand = true;
-                        Utils.ShowLastResult(client.Character.PlayerId);
+                        Utils.ShowLastResult(client.Character.PlayerId, MessageImportance.Low);
                     }
                 }, 1.3f, "DisplayLastResult");
             }

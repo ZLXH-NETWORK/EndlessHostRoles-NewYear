@@ -603,6 +603,11 @@ internal static class GameEndChecker
         Predicate = new DoomTagGameEndPredicate();
     }
 
+    public static void SetPredicateToSimonSays()
+    {
+        Predicate = new SimonSaysGameEndPredicate();
+    }
+
     public static void SetPredicateToNianHunt()
     {
         Predicate = new NianHuntGameEndPredicate();
@@ -1404,6 +1409,20 @@ internal static class GameEndChecker
         {
             reason = GameOverReason.ImpostorsByKill;
             return WinnerIds.Count <= 0 && NianHunt.CheckForGameEnd(out reason);
+        }
+    }
+
+    private class SimonSaysGameEndPredicate : GameEndPredicate
+    {
+        public override bool CheckForGameEnd(out GameOverReason reason)
+        {
+            reason = GameOverReason.ImpostorsByKill;
+            return WinnerIds.Count <= 0 && CheckGameEndByLivingPlayers(out reason);
+        }
+
+        private static bool CheckGameEndByLivingPlayers(out GameOverReason reason)
+        {
+            return SimonSays.CheckForGameEnd(out reason);
         }
     }
 

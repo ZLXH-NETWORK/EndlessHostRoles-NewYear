@@ -506,6 +506,11 @@ public sealed class PlayerGameOptionsSender(PlayerControl player) : GameOptionsS
 
                     goto case CustomGameMode.RoomRush;
                 }
+                case CustomGameMode.SimonSays:
+                {
+                    SimonSays.ApplyGameOptions(opt, player);
+                    goto case CustomGameMode.RoomRush;
+                }
                 case CustomGameMode.Standard:
                 {
                     President.OnAnyoneApplyGameOptions(opt);

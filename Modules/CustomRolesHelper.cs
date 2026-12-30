@@ -77,6 +77,7 @@ internal static class CustomRolesHelper
                 CustomRoles.MinglePlayer or
                 CustomRoles.SnowdownPlayer or
                 CustomRoles.Tagger or
+                CustomRoles.SSPlayer or
                 CustomRoles.NianHuntPlayer;
         }
 
@@ -447,6 +448,8 @@ internal static class CustomRolesHelper
                 CustomRoles.TMGPlayer => CustomRoles.Crewmate,
                 // Mingle
                 CustomRoles.MinglePlayer => CustomRoles.Crewmate,
+                // Simon Says
+                CustomRoles.SSPlayer => CustomRoles.Crewmate,
                 _ => role.IsImpostor() ? CustomRoles.Impostor : CustomRoles.Crewmate
             };
         }
@@ -1118,6 +1121,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Stealth => !Stealth.UseLegacyVersion.GetBool(),
                 CustomRoles.Trapster => !Trapster.LegacyTrapster.GetBool(),
                 _ => role is CustomRoles.Dasher
+                             or CustomRoles.SSPlayer
                              or CustomRoles.CTFPlayer
                              or CustomRoles.BedWarsPlayer
                              or CustomRoles.Racer
@@ -2017,7 +2021,7 @@ internal static class CustomRolesHelper
             CustomRoles.Antidote when pc.Is(CustomRoles.Diseased) => false,
             CustomRoles.Flash or CustomRoles.Giant when pc.GetCustomRole() is CustomRoles.Swooper or CustomRoles.Wraith or CustomRoles.Chameleon or CustomRoles.Alchemist or CustomRoles.Ankylosaurus or CustomRoles.Swiftclaw => false,
             CustomRoles.Bait when pc.Is(CustomRoles.Disregarded) => false,
-            CustomRoles.Busy when !pc.GetTaskState().HasTasks => false,
+            CustomRoles.Busy when pc.GetRoleTypes() is not (RoleTypes.Crewmate or RoleTypes.Detective or RoleTypes.Engineer or RoleTypes.Judge or RoleTypes.Noisemaker or RoleTypes.Scientist or RoleTypes.Tracker) => false,
             CustomRoles.Truant when pc.Is(CustomRoles.SoulHunter) => false,
             CustomRoles.Nimble when !pc.IsCrewmate() => false,
             CustomRoles.Physicist when !pc.IsCrewmate() || pc.GetCustomRole().IsDesyncRole() || pc.Is(CustomRoles.Survivor) || pc.Is(CustomRoles.TimeMaster) && !TimeMaster.TimeMasterCanUseVitals.GetBool() => false,

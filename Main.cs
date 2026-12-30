@@ -54,7 +54,7 @@ public class Main : BaseUnityPlugin
     private const string DebugKeyHash = "c0fd562955ba56af3ae20d7ec9e64c664f0facecef4b3e366e109306adeae29d";
     private const string DebugKeySalt = "59687b";
     public const string PluginGuid = "com.gurge44.endlesshostroles";
-    public const string PluginVersion = "8.1.2";
+    public const string PluginVersion = "8.2.0";
     public const string ModDisplayName = "EndlessHostRoles-NewYear";
     public const string PluginDisplayVersion = "2027 新年特辑版";
     public const string ModDisplayCredits = "原作者：Gurge44 ｜新年版改制：中立小黑";
@@ -88,6 +88,7 @@ public class Main : BaseUnityPlugin
 #endif
 
     //public static ManualLogSource Logger;
+    public static bool HasPerfectComms;
     public static bool HasArgumentException;
 
     // Cache
@@ -418,7 +419,8 @@ public class Main : BaseUnityPlugin
         UIScaleFactor = Config.Bind("Client Options", "UIScaleFactor", 1f);
 
 #if IL2CPP
-        if (IL2CPPChainloader.Instance.Plugins.ContainsKey("com.edgetel.perfectcomms")) PerfectCommsVoiceIntegration.Register();
+        HasPerfectComms = IL2CPPChainloader.Instance.Plugins.ContainsKey("com.edgetel.perfectcomms");
+        if (HasPerfectComms) PerfectCommsVoiceIntegration.Register();
         ClassInjector.RegisterTypeInIl2Cpp<ErrorText>();
         ClassInjector.RegisterTypeInIl2Cpp<MeetingHudPagingBehaviour>();
         ClassInjector.RegisterTypeInIl2Cpp<ShapeShifterPagingBehaviour>();
@@ -943,6 +945,8 @@ public class Main : BaseUnityPlugin
                 { CustomRoles.SnowdownPlayer, "#e4fdff" },
                 // Doom Tag
                 { CustomRoles.Tagger, "#D9BAA5" },
+                // Doom Tag
+                { CustomRoles.SSPlayer, "#c4b8ff" },
                 // Hide And Seek
                 { CustomRoles.Seeker, "#ff1919" },
                 { CustomRoles.Hider, "#345eeb" },
@@ -1022,6 +1026,7 @@ public class Main : BaseUnityPlugin
             [CustomGameMode.Mingle] = Utils.GetRoleColor(CustomRoles.MinglePlayer),
             [CustomGameMode.Snowdown] = Utils.GetRoleColor(CustomRoles.SnowdownPlayer),
             [CustomGameMode.DoomTag] = Utils.GetRoleColor(CustomRoles.Tagger),
+            [CustomGameMode.SimonSays] = Utils.GetRoleColor(CustomRoles.SSPlayer),
             [CustomGameMode.NianHunt] = new Color(0.85f, 0.12f, 0.12f)
         };
 

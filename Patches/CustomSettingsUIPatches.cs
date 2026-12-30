@@ -45,6 +45,7 @@ internal static class CustomSettingsUIPatches
             [CustomGameMode.Mingle] = "InspectorIcon",
             [CustomGameMode.Snowdown] = "Snowdown",
             [CustomGameMode.DoomTag] = "Hangman",
+            [CustomGameMode.SimonSays] = "Warden",
             [CustomGameMode.NianHunt] = "Snowdown"
         };
 
@@ -1119,10 +1120,10 @@ internal static class CustomSettingsUIPatches
 #endif
                 CustomRoles role = OptionItem.SettingObjectNameToRole[roleOptionSetting.name];
                 bool addon = role.IsAdditionRole() && !role.IsGhostRole();
-                Options.CustomRoleSpawnChances[role].SetValue(addon ? Math.Min(1, roleOptionSetting.RoleChance) : roleOptionSetting.RoleChance / 5);
-                if (addon) Options.CustomAdtRoleSpawnRate[role].SetValue(role == CustomRoles.Madmate ? roleOptionSetting.RoleMaxCount == 0 ? 0 : 20 : roleOptionSetting.RoleChance / 5);
+                Options.CustomRoleSpawnChances[role].SetValue(addon ? Math.Min(1, roleOptionSetting.RoleChance) : roleOptionSetting.RoleChance / 5, doSync: false);
+                if (addon) Options.CustomAdtRoleSpawnRate[role].SetValue(role == CustomRoles.Madmate ? roleOptionSetting.RoleMaxCount == 0 ? 0 : 20 : roleOptionSetting.RoleChance / 5, doSync: false);
                 if (!Options.SingleRoles.Contains(role))
-                    Options.CustomRoleCounts[role].SetValue(Math.Max(roleOptionSetting.RoleMaxCount - 1, 0));
+                    Options.CustomRoleCounts[role].SetValue(Math.Max(roleOptionSetting.RoleMaxCount - 1, 0), doSync: false);
                 else
                     roleOptionSetting.roleMaxCount = Math.Clamp(roleOptionSetting.roleMaxCount, 0, 1);
                 roleOptionSetting.CountMinusBtn.transform.parent.Find($"MODDED_{role}_AdvancedSettingsButton").gameObject.SetActive(role.IsEnable());
@@ -1170,7 +1171,7 @@ internal static class CustomSettingsUIPatches
             instance.advancedSettingChildren.Clear();
             float scrollPercY = instance.scrollBar.GetScrollPercY();
             float y = -1.2f;
-            int skip = role.IsAdditionRole() && !role.IsGhostRole() ? 2 : 1;
+            int skip = role.IsAdditionRole() && !role.IsGhostRole() && role != CustomRoles.Lovers ? 2 : 1;
             int index = 0;
             int num = 1;
             StringOptionItem stringOptionItem = Options.CustomRoleSpawnChances[role];
@@ -1618,8 +1619,8 @@ internal static class CustomSettingsUIPatches
 
             if (numImpostors != NumImpsOnOpen && MinImpsOnOpen == minSetting.GetInt() && MaxImpsOnOpen == maxSetting.GetInt())
             {
-                minSetting.SetValue(numImpostors);
-                maxSetting.SetValue(numImpostors);
+                minSetting.SetValue(numImpostors, doSync: false);
+                maxSetting.SetValue(numImpostors, doSync: false);
                 EHR.Logger.SendInGame(string.Format(Translator.GetString("MinMaxModdedImpCountsSettingsChangedAuto"), numImpostors));
             }
 
@@ -1687,6 +1688,7 @@ internal static class CustomSettingsUIPatches
 
             if (!OptionItem.BehaviourNameToItem.TryGetValue(__instance.name, out OptionItem item)) return true;
             
+            __instance.oldValue = __instance.Value;
             __instance.TitleText.SetText(item.GetName());
             __instance.ValueText.SetText(GetValueString(__instance, __instance.Value, item));
             __instance.AdjustButtonsActiveState();

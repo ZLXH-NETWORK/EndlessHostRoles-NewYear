@@ -41,7 +41,8 @@ public enum CustomGameMode
     Mingle = 0x10,
     Snowdown = 0x11,
     DoomTag = 0x12,
-    NianHunt = 0x13,
+    SimonSays = 0x13,
+    NianHunt = 0x14,
     All = int.MaxValue
 }
 
@@ -107,7 +108,8 @@ public static class Options
         "Mingle",
         "Snowdown",
         "DoomTag",
-        "NianHunt"
+        "NianHunt",
+        "SimonSays"
     ];
 
     private static Dictionary<CustomRoles, int> roleCounts;
@@ -681,11 +683,13 @@ public static class Options
     public static OptionItem CanGuessAddons;
     public static OptionItem ImpCanGuessImp;
     public static OptionItem CrewCanGuessCrew;
+    public static OptionItem CovenCanGuessCoven;
 
     public static OptionItem ChatDuringGame;
     public static OptionItem EveryoneCanVent;
     public static OptionItem OverrideOtherCrewBasedRoles;
     public static OptionItem WhackAMole;
+    public static OptionItem GainAbilityUseForSabotageFix;
 
     public static OptionItem SpawnAdditionalRenegadeOnImpsDead;
     public static OptionItem SpawnAdditionalRenegadeWhenNKAlive;
@@ -966,6 +970,7 @@ public static class Options
         16 => CustomGameMode.Snowdown,
         17 => CustomGameMode.DoomTag,
         18 => CustomGameMode.NianHunt,
+        19 => CustomGameMode.SimonSays,
         _ => CustomGameMode.Standard
     };
 
@@ -1910,8 +1915,10 @@ public static class Options
         Mingle.SetupCustomOption();
         // Snowdown
         Snowdown.SetupCustomOption();
-        // DoomTag
+        // Doom Tag
         DoomTag.SetupCustomOption();
+        // Simon Says
+        SimonSays.SetupCustomOption();
         NianHunt.SetupCustomOption();
 
         yield return null;
@@ -2643,6 +2650,11 @@ public static class Options
         WhackAMole = new BooleanOptionItem(23856, "WhackAMole", false, TabGroup.TaskSettings)
             .SetGameMode(CustomGameMode.Standard)
             .SetParent(EveryoneCanVent);
+        
+        GainAbilityUseForSabotageFix = new BooleanOptionItem(23862, "GainAbilityUseForSabotageFix", false, TabGroup.TaskSettings)
+            .SetGameMode(CustomGameMode.Standard)
+            .SetColor(Color.cyan)
+            .SetHeader(true);
 
         SpawnAdditionalRenegadeOnImpsDead = new BooleanOptionItem(23857, "SpawnAdditionalRenegadeOnImpsDead", false, TabGroup.TaskSettings)
             .SetGameMode(CustomGameMode.Standard)
@@ -2968,6 +2980,9 @@ public static class Options
             .SetParent(GuesserMode);
 
         ImpCanGuessImp = new BooleanOptionItem(19716, "ImpCanGuessImp", true, TabGroup.TaskSettings)
+            .SetParent(GuesserMode);
+
+        CovenCanGuessCoven = new BooleanOptionItem(19717, "CovenCanGuessCoven", true, TabGroup.TaskSettings)
             .SetParent(GuesserMode);
 
         GuesserMaxKillsPerMeeting = new IntegerOptionItem(19720, "GuesserMaxKillsPerMeeting", new(1, 15, 1), 15, TabGroup.TaskSettings)
@@ -3544,7 +3559,9 @@ public static class Options
                         14 => CustomGameMode.Deathrace,
                         15 => CustomGameMode.Mingle,
                         16 => CustomGameMode.Snowdown,
+                        17 => CustomGameMode.DoomTag,
                         18 => CustomGameMode.NianHunt,
+                        19 => CustomGameMode.SimonSays,
                         _ => CustomGameMode.Standard
                     };
                     AutoGMRotationCompiled.AddRange(Enumerable.Repeat(gm, times));

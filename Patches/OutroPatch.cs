@@ -73,7 +73,7 @@ internal static class EndGamePatch
             long secondsIn = new DateTimeOffset(date.ToUniversalTime()).ToUnixTimeSeconds() - IntroCutsceneDestroyPatch.IntroDestroyTS;
             byte killerId = value.GetRealKiller();
             bool gmIsFm = Options.CurrentGameMode is CustomGameMode.FFA or CustomGameMode.StopAndGo;
-            bool gmIsFmhh = gmIsFm || Options.CurrentGameMode is CustomGameMode.HotPotato or CustomGameMode.HideAndSeek or CustomGameMode.Speedrun or CustomGameMode.CaptureTheFlag or CustomGameMode.NaturalDisasters or CustomGameMode.RoomRush or CustomGameMode.KingOfTheZones or CustomGameMode.Quiz or CustomGameMode.TheMindGame or CustomGameMode.BedWars or CustomGameMode.Deathrace or CustomGameMode.Mingle or CustomGameMode.Snowdown or CustomGameMode.DoomTag or CustomGameMode.NianHunt;
+            bool gmIsFmhh = gmIsFm || Options.CurrentGameMode is CustomGameMode.HotPotato or CustomGameMode.HideAndSeek or CustomGameMode.Speedrun or CustomGameMode.CaptureTheFlag or CustomGameMode.NaturalDisasters or CustomGameMode.RoomRush or CustomGameMode.KingOfTheZones or CustomGameMode.Quiz or CustomGameMode.TheMindGame or CustomGameMode.BedWars or CustomGameMode.Deathrace or CustomGameMode.Mingle or CustomGameMode.Snowdown or CustomGameMode.DoomTag or CustomGameMode.SimonSays or CustomGameMode.NianHunt;
             sb.Append($"\n{secondsIn / 60:00}:{secondsIn % 60:00} {Main.AllPlayerNames[key]} ({(gmIsFmhh ? string.Empty : Utils.GetDisplayRoleName(key, pure: true))}{(gmIsFm ? string.Empty : Utils.GetSubRolesText(key, summary: true))}) [{Utils.GetVitalText(key)}]");
             if (killerId != byte.MaxValue && killerId != key) sb.Append($"\n\t⇐ {Main.AllPlayerNames[killerId]} ({(gmIsFmhh ? string.Empty : Utils.GetDisplayRoleName(killerId, pure: true))}{(gmIsFm ? string.Empty : Utils.GetSubRolesText(killerId, summary: true))})");
         }
@@ -382,6 +382,14 @@ internal static class SetEverythingUpPatch
                     winnerText.color = color;
                     goto EndOfText;
                 }
+                case CustomGameMode.SimonSays:
+                {
+                    byte winnerId = CustomWinnerHolder.WinnerIds.FirstOrDefault();
+                    __instance.BackgroundBar.material.color = Utils.GetRoleColor(CustomRoles.SSPlayer);
+                    winnerText.text = Main.AllPlayerNames[winnerId] + GetString("Win");
+                    winnerText.color = Main.PlayerColors[winnerId];
+                    goto EndOfText;
+                }
                 case CustomGameMode.NianHunt:
                 {
                     Color color = new(0.85f, 0.12f, 0.12f);
@@ -616,6 +624,7 @@ internal static class SetEverythingUpPatch
                 case CustomGameMode.BedWars:
                 case CustomGameMode.Quiz:
                 case CustomGameMode.DoomTag:
+                case CustomGameMode.SimonSays:
                 {
                     foreach (byte id in cloneRoles.Where(EndGamePatch.SummaryText.ContainsKey))
                         sb.Append('\n').Append(EndGamePatch.SummaryText[id]);

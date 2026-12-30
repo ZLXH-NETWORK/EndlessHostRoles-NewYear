@@ -95,6 +95,8 @@ internal static class ExtendedPlayerControl
                     return StopAndGo.IsEventActive && StopAndGo.Event.Type == StopAndGo.Events.VentAccess;
                 case CustomGameMode.Deathrace:
                     return Deathrace.CanUseVent(player, ventId);
+                case CustomGameMode.SimonSays:
+                    return SimonSays.CanUseVent(player);
             }
 
             if (player.Is(CustomRoles.Trainee) && MeetingStates.FirstMeeting) return false;
@@ -114,17 +116,9 @@ internal static class ExtendedPlayerControl
 
         public Vent GetClosestVent()
         {
-            if (ShipStatus.Instance?.AllVents == null) return null;
+            if (!ShipStatus.Instance || ShipStatus.Instance.AllVents == null) return null;
 
-            Vector2 pos = player.Pos();
-            Vent closest = null;
-
-            foreach (var vent in ShipStatus.Instance.AllVents)
-            {
-                if (!closest || Vector2.Distance(pos, vent.transform.position) < Vector2.Distance(pos, closest.transform.position))
-                    closest = vent;
-            }
-
+            FastVector2.TryGetClosest(player.Pos(), ShipStatus.Instance.AllVents, x => x.transform.position, out Vent closest);
             return closest;
         }
 
@@ -1157,7 +1151,7 @@ internal static class ExtendedPlayerControl
                 if (!player) return "Unknown Player";
                 if (NameWithRoleCache.TryGetValue(player.PlayerId, out string cache)) return cache;
                 if (!player.Data) return "Unknown Player";
-                bool addRoleName = GameStates.IsInGame && Options.CurrentGameMode is not CustomGameMode.FFA and not CustomGameMode.StopAndGo and not CustomGameMode.HotPotato and not CustomGameMode.Speedrun and not CustomGameMode.CaptureTheFlag and not CustomGameMode.NaturalDisasters and not CustomGameMode.RoomRush and not CustomGameMode.Quiz and not CustomGameMode.TheMindGame and not CustomGameMode.BedWars and not CustomGameMode.Deathrace and not CustomGameMode.Mingle and not CustomGameMode.Snowdown;
+                bool addRoleName = GameStates.IsInGame && Options.CurrentGameMode is not CustomGameMode.FFA and not CustomGameMode.StopAndGo and not CustomGameMode.HotPotato and not CustomGameMode.Speedrun and not CustomGameMode.CaptureTheFlag and not CustomGameMode.NaturalDisasters and not CustomGameMode.RoomRush and not CustomGameMode.Quiz and not CustomGameMode.TheMindGame and not CustomGameMode.BedWars and not CustomGameMode.Deathrace and not CustomGameMode.Mingle and not CustomGameMode.Snowdown and not CustomGameMode.DoomTag and not CustomGameMode.SimonSays;
                 return NameWithRoleCache[player.PlayerId] = $"{player.Data.PlayerName}" + (addRoleName ? $" ({player.GetAllRoleName(forUser).RemoveHtmlTags().Replace('\n', ' ')})" : string.Empty);
             }
             catch (Exception e)
@@ -1404,6 +1398,8 @@ internal static class ExtendedPlayerControl
                     return HotPotato.CanPassViaKillButton && HotPotato.GetState().HolderID == player.PlayerId;
                 case CustomGameMode.Quiz:
                     return Quiz.AllowKills;
+                case CustomGameMode.SimonSays:
+                    return SimonSays.CanUseKillButton(player);
                 case CustomGameMode.KingOfTheZones:
                 case CustomGameMode.CaptureTheFlag:
                 case CustomGameMode.BedWars:
@@ -1476,6 +1472,7 @@ internal static class ExtendedPlayerControl
                 CustomGameMode.DoomTag => false,
                 CustomGameMode.NianHunt => false,
                 CustomGameMode.Deathrace => Deathrace.CanUseVent(player, player.GetClosestVent().Id),
+                CustomGameMode.SimonSays => SimonSays.CanUseVent(player),
 
                 CustomGameMode.Standard when CopyCat.PlayerIdList.Contains(player.PlayerId) => true,
                 CustomGameMode.Standard when player.Is(CustomRoles.Nimble) || Options.EveryoneCanVent.GetBool() => true,
@@ -1790,7 +1787,9 @@ internal static class ExtendedPlayerControl
 
         public float GetKillDistance()
         {
-            return player.Is(CustomRoles.Reach) ? 2.5f : player.Is(CustomRoles.Constricted) ? 1f : GameManager.Instance.LogicOptions.GetKillDistance();
+            float killDistance = player.Is(CustomRoles.Reach) ? 2.5f : player.Is(CustomRoles.Constricted) ? 1f : GameManager.Instance.LogicOptions.GetKillDistance();
+            if (!player.AmOwner) killDistance += 0.5f; // account for desync
+            return killDistance;
         }
 
         public bool IsShifted()
@@ -1854,6 +1853,7 @@ internal static class ExtendedPlayerControl
                 CustomRoles.BedWarsPlayer => 1f,
                 CustomRoles.Racer => 3f,
                 CustomRoles.SnowdownPlayer => 10f,
+                CustomRoles.SSPlayer => 1f,
                 CustomRoles.Tagger => DoomTag.BaseKillCooldown.GetFloat(),
                 _ when Options.CurrentGameMode == CustomGameMode.NianHunt && NianHunt.IsNian(player.PlayerId) => NianHunt.GetNianAttackCooldown(player.PlayerId) * (player.IsModdedClient() ? 1f : 2f),
                 _ when player.Is(CustomRoles.Underdog) => Main.AllAlivePlayerControlsCount <= Underdog.UnderdogMaximumPlayersNeededToKill.GetInt() ? Underdog.UnderdogKillCooldownWithLessPlayersAlive.GetInt() : Underdog.UnderdogKillCooldownWithMorePlayersAlive.GetInt(),

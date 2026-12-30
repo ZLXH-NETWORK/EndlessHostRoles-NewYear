@@ -43,6 +43,7 @@ internal static class CustomRoleSelector
         { CustomGameMode.Mingle, CustomRoles.MinglePlayer },
         { CustomGameMode.Snowdown, CustomRoles.SnowdownPlayer },
         { CustomGameMode.DoomTag, CustomRoles.Tagger },
+        { CustomGameMode.SimonSays, CustomRoles.SSPlayer },
         { CustomGameMode.NianHunt, CustomRoles.NianHuntPlayer }
     };
 
@@ -476,7 +477,7 @@ internal static class CustomRoleSelector
 
             var list = rolesInner[type];
 
-            // 1️⃣ Assign ALWAYS roles first (SpawnChance == 100)
+            // Assign ALWAYS roles first (SpawnChance == 100)
             for (int i = 0; i < list.Count && readyCategoryCount < targetCount; i++)
             {
                 var info = list[i];
@@ -493,7 +494,7 @@ internal static class CustomRoleSelector
                 }
             }
 
-            // 2️⃣ Assign weighted roles
+            // Assign weighted roles
             while (readyCategoryCount < targetCount && readyRoleNumInner < playerCountInner)
             {
                 // Build current valid pool

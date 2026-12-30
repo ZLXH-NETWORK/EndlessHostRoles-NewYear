@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using AmongUs.GameOptions;
 using EHR.Modules;
 using EHR.Roles;
 using HarmonyLib;
@@ -105,18 +104,15 @@ internal static class AddTasksFromListPatch
 
         if (!Options.DisableShortTasks.GetBool() && !Options.DisableCommonTasks.GetBool() && !Options.DisableLongTasks.GetBool() && !Options.DisableOtherTasks.GetBool() && Options.CurrentGameMode == CustomGameMode.Standard) return;
 
-        List<NormalPlayerTask> disabledTasks = [];
-
-        foreach (NormalPlayerTask task in unusedTasks)
+        for (var index = unusedTasks.Count - 1; index >= 0; index--)
         {
+            NormalPlayerTask task = unusedTasks[index];
+            
             if (DisableTasksSettings.TryGetValue(task.TaskType, out OptionItem setting) && setting.GetBool() || IsTaskAlwaysDisabled(task.TaskType))
-                disabledTasks.Add(task);
-        }
-
-        foreach (NormalPlayerTask task in disabledTasks)
-        {
-            Logger.Msg($"Deleted assigned task: {task.TaskType}", "AddTask");
-            unusedTasks.Remove(task);
+            {
+                Logger.Msg($"Deleted assigned task: {task.TaskType}", "AddTask");
+                unusedTasks.RemoveAt(index);
+            }
         }
 
         return;
@@ -143,7 +139,7 @@ internal static class RpcSetTasksPatch
 #endif
     {
         // Android host somehow doesn't assign tasks in some game modes, so we skip the patch
-        bool notTaskingGM = Options.CurrentGameMode is not (CustomGameMode.Standard or CustomGameMode.HideAndSeek or CustomGameMode.Speedrun or CustomGameMode.StopAndGo);
+        bool notTaskingGM = Options.CurrentGameMode is not (CustomGameMode.Standard or CustomGameMode.HideAndSeek or CustomGameMode.Speedrun or CustomGameMode.StopAndGo or CustomGameMode.SimonSays);
         if (OperatingSystem.IsAndroid() && notTaskingGM) return;
 
         // Null measures

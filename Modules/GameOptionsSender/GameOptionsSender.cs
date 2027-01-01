@@ -56,22 +56,29 @@ public abstract class GameOptionsSender
 
     private void SendOptionsArray(byte[] optionArray)
     {
-        int count = GameManager.Instance.LogicComponents.Count;
+        GameManager game = GameManager.Instance;
+        if (!game || game.LogicComponents == null) return;
+        var components = game.LogicComponents;
+        int count = components.Count;
 
         for (byte i = 0; i < count; i++)
         {
-            GameLogicComponent logicComponent = GameManager.Instance.LogicComponents[i];
+            GameLogicComponent logicComponent = components[i];
             if (logicComponent is LogicOptions) SendOptionsArray(optionArray, i);
         }
     }
 
     private IEnumerator SendOptionsArrayAsync(byte[] optionArray)
     {
-        int count = GameManager.Instance.LogicComponents.Count;
+        GameManager game = GameManager.Instance;
+        if (!game || game.LogicComponents == null) yield break;
+        var components = game.LogicComponents;
+        int count = components.Count;
 
         for (byte i = 0; i < count; i++)
         {
-            GameLogicComponent logicComponent = GameManager.Instance.LogicComponents[i];
+            if (!game || GameManager.Instance != game || !AmValid() || i >= components.Count) yield break;
+            GameLogicComponent logicComponent = components[i];
             if (logicComponent is LogicOptions) yield return SendOptionsArrayAsync(optionArray, i);
             yield return WaitFrameIfNecessary();
         }
@@ -93,6 +100,42 @@ public abstract class GameOptionsSender
 
     protected static MessageWriter PackedWriter;
     protected static int PackedWriterMessages;
+
+    protected static void EnsurePackedWriter()
+    {
+        if (PackedWriter != null) return;
+        PackedWriter = MessageWriter.Get(SendOption.Reliable);
+        PackedWriter.StartMessage(26);
+        PackedWriter.WritePacked(AmongUsClient.Instance.GameId);
+        PackedWriterMessages = 0;
+    }
+
+    // Detach before yielding or queuing: an immediate sync can run while the coroutine is suspended.
+    protected static DataFlagRateLimiter.QueuedAction FlushPackedWriter()
+    {
+        MessageWriter writer = PackedWriter;
+        int count = PackedWriterMessages;
+        PackedWriter = null;
+        PackedWriterMessages = 0;
+        if (writer == null) return null;
+        if (count == 0)
+        {
+            writer.Recycle();
+            return null;
+        }
+
+        writer.EndMessage();
+        int gameId = AmongUsClient.Instance.GameId;
+        return DataFlagRateLimiter.Enqueue(() =>
+        {
+            try
+            {
+                if (AmongUsClient.Instance && AmongUsClient.Instance.GameId == gameId)
+                    AmongUsClient.Instance.SendOrDisconnect(writer);
+            }
+            finally { writer.Recycle(); }
+        }, cleanup: writer.Recycle);
+    }
     
     // Currently, a LogicOptions serialize is 155-156 bytes. 11 bytes are needed for the packet headers.
     // Safe to pack until the length is over 1000, as it's impossible to exceed 1200 with 156 bytes per message.
@@ -110,12 +153,7 @@ public abstract class GameOptionsSender
                 }
                 
                 if (GameStates.InGame)
-                {
-                    PackedWriterMessages = 0;
-                    PackedWriter = MessageWriter.Get(SendOption.Reliable);
-                    PackedWriter.StartMessage(26);
-                    PackedWriter.WritePacked(AmongUsClient.Instance.GameId);
-                }
+                    EnsurePackedWriter();
                 
                 for (var index = 0; index < AllSenders.Count; index++)
                 {
@@ -132,23 +170,17 @@ public abstract class GameOptionsSender
                     }
 
                     if (sender.IsDirty)
+                    {
+                        // Updates requested during a yield must survive for the next pass.
+                        sender.IsDirty = false;
                         yield return sender.SendGameOptionsAsync();
-
-                    sender.IsDirty = false;
+                    }
                 }
 
                 yield return WaitFrameIfNecessary();
 
-                if (PackedWriterMessages > 0 && PackedWriter != null)
-                {
-                    PackedWriter.EndMessage();
-                    yield return DataFlagRateLimiter.Enqueue(() => AmongUsClient.Instance.SendOrDisconnect(PackedWriter)).Wait();
-                    Logger.Info($"PackedWriter flush finished - Length: {PackedWriter.Length}, Messages: {PackedWriterMessages}", "SendDirtyGameOptionsContinuously");
-                }
-
-                PackedWriter?.Recycle();
-                PackedWriter = null;
-                PackedWriterMessages = 0;
+                var flush = FlushPackedWriter();
+                if (flush != null) yield return flush.Wait();
 
                 ForceWaitFrame = true;
                 yield return WaitFrameIfNecessary();

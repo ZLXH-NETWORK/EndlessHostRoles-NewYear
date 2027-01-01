@@ -245,7 +245,7 @@ internal static class OnGameJoinedPatch
                     if (Options.AutoGMRotationEnabled)
                     {
                         if (nextGM == CustomGameMode.All) ChatCommands.GameModePollCommand(PlayerControl.LocalPlayer, "/gmpoll", ["/gmpoll"]);
-                        else Options.GameMode.SetValue((int)nextGM - 1);
+                        else Options.SelectGameMode(nextGM);
 
                         Logger.Info($"Auto GM Rotation: Next Game Mode = {nextGM}", "Auto GM Rotation");
                     }
@@ -578,6 +578,9 @@ internal static class OnPlayerLeftPatch
                         break;
                     case CustomGameMode.SimonSays:
                         SimonSays.OnDisconnect(data.Character);
+                        break;
+                    case CustomGameMode.NianHunt:
+                        NianHunt.OnDisconnect(id);
                         break;
                 }
 

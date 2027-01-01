@@ -88,29 +88,31 @@ public static class Options
     public static OptionItem Preset;
     public static OptionItem GameMode;
 
-    private static readonly string[] GameModes =
+    // This order is serialized in presets. It is independent of the enum/wire IDs.
+    private static readonly CustomGameMode[] GameModeChoices =
     [
-        "Standard",
-        "SoloPVP",
-        "FFA",
-        "StopAndGo",
-        "HotPotato",
-        "HideAndSeek",
-        "Speedrun",
-        "CaptureTheFlag",
-        "NaturalDisasters",
-        "RoomRush",
-        "KingOfTheZones",
-        "Quiz",
-        "TheMindGame",
-        "BedWars",
-        "Deathrace",
-        "Mingle",
-        "Snowdown",
-        "DoomTag",
-        "NianHunt",
-        "SimonSays"
+        CustomGameMode.Standard,
+        CustomGameMode.SoloPVP,
+        CustomGameMode.FFA,
+        CustomGameMode.StopAndGo,
+        CustomGameMode.HotPotato,
+        CustomGameMode.HideAndSeek,
+        CustomGameMode.Speedrun,
+        CustomGameMode.CaptureTheFlag,
+        CustomGameMode.NaturalDisasters,
+        CustomGameMode.RoomRush,
+        CustomGameMode.KingOfTheZones,
+        CustomGameMode.Quiz,
+        CustomGameMode.TheMindGame,
+        CustomGameMode.BedWars,
+        CustomGameMode.Deathrace,
+        CustomGameMode.Mingle,
+        CustomGameMode.Snowdown,
+        CustomGameMode.DoomTag,
+        CustomGameMode.NianHunt,
+        CustomGameMode.SimonSays
     ];
+    private static readonly string[] GameModes = GameModeChoices.Select(mode => mode.ToString()).ToArray();
 
     private static Dictionary<CustomRoles, int> roleCounts;
     private static Dictionary<CustomRoles, float> roleSpawnChances;
@@ -950,29 +952,19 @@ public static class Options
         CustomRolesHelper.CanCheck = true;
     }
 
-    public static CustomGameMode CurrentGameMode => GameMode.GetInt() switch
+    public static CustomGameMode CurrentGameMode => GetGameModeForChoice(GameMode.GetInt());
+
+    public static int GetGameModeChoiceIndex(CustomGameMode mode) => Array.IndexOf(GameModeChoices, mode);
+
+    private static CustomGameMode GetGameModeForChoice(int choice) =>
+        (uint)choice < (uint)GameModeChoices.Length ? GameModeChoices[choice] : CustomGameMode.Standard;
+
+    public static void SelectGameMode(CustomGameMode mode)
     {
-        1 => CustomGameMode.SoloPVP,
-        2 => CustomGameMode.FFA,
-        3 => CustomGameMode.StopAndGo,
-        4 => CustomGameMode.HotPotato,
-        5 => CustomGameMode.HideAndSeek,
-        6 => CustomGameMode.Speedrun,
-        7 => CustomGameMode.CaptureTheFlag,
-        8 => CustomGameMode.NaturalDisasters,
-        9 => CustomGameMode.RoomRush,
-        10 => CustomGameMode.KingOfTheZones,
-        11 => CustomGameMode.Quiz,
-        12 => CustomGameMode.TheMindGame,
-        13 => CustomGameMode.BedWars,
-        14 => CustomGameMode.Deathrace,
-        15 => CustomGameMode.Mingle,
-        16 => CustomGameMode.Snowdown,
-        17 => CustomGameMode.DoomTag,
-        18 => CustomGameMode.NianHunt,
-        19 => CustomGameMode.SimonSays,
-        _ => CustomGameMode.Standard
-    };
+        int choice = GetGameModeChoiceIndex(mode);
+        if (choice >= 0) GameMode.SetValue(choice);
+        else Logger.Warn($"Cannot select game mode {mode}", "OptionHolder");
+    }
 
     public static float DefaultKillCooldown = KillCooldown?.GetFloat() ?? 30f;
 
@@ -3541,29 +3533,7 @@ public static class Options
                 case AutoGMRoationSlotOptions.Unused:
                     continue;
                 case AutoGMRoationSlotOptions.Explicit:
-                    CustomGameMode gm = explicitChoice.GetInt() switch
-                    {
-                        1 => CustomGameMode.SoloPVP,
-                        2 => CustomGameMode.FFA,
-                        3 => CustomGameMode.StopAndGo,
-                        4 => CustomGameMode.HotPotato,
-                        5 => CustomGameMode.HideAndSeek,
-                        6 => CustomGameMode.Speedrun,
-                        7 => CustomGameMode.CaptureTheFlag,
-                        8 => CustomGameMode.NaturalDisasters,
-                        9 => CustomGameMode.RoomRush,
-                        10 => CustomGameMode.KingOfTheZones,
-                        11 => CustomGameMode.Quiz,
-                        12 => CustomGameMode.TheMindGame,
-                        13 => CustomGameMode.BedWars,
-                        14 => CustomGameMode.Deathrace,
-                        15 => CustomGameMode.Mingle,
-                        16 => CustomGameMode.Snowdown,
-                        17 => CustomGameMode.DoomTag,
-                        18 => CustomGameMode.NianHunt,
-                        19 => CustomGameMode.SimonSays,
-                        _ => CustomGameMode.Standard
-                    };
+                    CustomGameMode gm = GetGameModeForChoice(explicitChoice.GetInt());
                     AutoGMRotationCompiled.AddRange(Enumerable.Repeat(gm, times));
                     break;
                 case AutoGMRoationSlotOptions.Random:

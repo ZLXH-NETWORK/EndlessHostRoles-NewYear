@@ -236,7 +236,7 @@ public static class NaturalDisasters
         };
     }
 
-    private static string Sprite(string name)
+    internal static string Sprite(string name)
     {
         return name switch
         {

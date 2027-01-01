@@ -79,7 +79,8 @@ internal static class CustomSettingsUIPatches
                 {
                     if (SubmergedCompatibility.Loaded && Main.NormalOptions.MapId == 6 && customGameMode == CustomGameMode.NaturalDisasters) continue;
                     if (Main.LIMap && customGameMode is CustomGameMode.CaptureTheFlag or CustomGameMode.Quiz or CustomGameMode.BedWars or CustomGameMode.Deathrace) continue;
-                    int num = (int)customGameMode - 1;
+                    int num = Options.GetGameModeChoiceIndex(customGameMode);
+                    if (num < 0) continue;
                     GameObject button = Object.Instantiate(original.gameObject, original.transform.parent);
                     button.name = $"{customGameMode}PresetButton";
                     button.transform.localScale *= 0.3f;
@@ -89,7 +90,7 @@ internal static class CustomSettingsUIPatches
                     passiveButton.OnClick.RemoveAllListeners();
                     passiveButton.OnClick.AddListener(() =>
                     {
-                        Options.GameMode.SetValue(num);
+                        Options.SelectGameMode(customGameMode);
                         foreach ((CustomGameMode gameMode, GameObject gameObject) in Buttons)
                             gameObject.GetComponent<PassiveButton>().SelectButton(gameMode == customGameMode);
                         __instance.PresetDescriptionText.text = Translator.GetString($"{(CustomRoleSelector.GameModeRoles.TryGetValue(customGameMode, out CustomRoles customRoles) ? customRoles.ToString() : customGameMode.ToString())}Info").ToUpper();

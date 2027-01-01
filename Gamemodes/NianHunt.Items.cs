@@ -7,7 +7,7 @@ namespace EHR.Gamemodes;
 
 public static partial class NianHunt
 {
-    private enum ItemKind { Cake, Ice, Envelope, Lantern }
+    private enum ItemKind { Cake, Ice, Envelope, Lantern, Gatling, Flashbang }
 
     private const float PickupRadius = 0.6f;
     private const string EnvelopeSprite = "<size=115%><color=#ffc642>▴</color><br><mark=#d71920><color=#f9c84b>◆</color></mark></size>";
@@ -19,6 +19,8 @@ public static partial class NianHunt
     private static OptionItem EnvelopeDurationOption;
     private static OptionItem LanternDurationOption;
     private static OptionItem LanternSpeedOption;
+    private static OptionItem FlashbangDurationOption;
+    private static readonly Dictionary<ItemKind, OptionItem> ItemSpawnWeights = [];
 
     private static readonly List<GroundItem> GroundItems = [];
     private static readonly List<Vector2> ItemSpots = [];
@@ -26,6 +28,7 @@ public static partial class NianHunt
     private static readonly Dictionary<byte, Vector2> LastAllowedNianPositions = [];
     private static readonly Dictionary<byte, float> NextBoundaryCorrection = [];
     private static readonly HashSet<byte> HeldIceFirecrackers = [];
+    private static readonly HashSet<byte> HeldFlashbangs = [];
     private static readonly HashSet<byte> HeldEnvelopes = [];
     private static readonly Dictionary<byte, float> FrozenNians = [];
     private static readonly Dictionary<byte, float> EnvelopeNoticeUntil = [];
@@ -35,27 +38,37 @@ public static partial class NianHunt
     private static readonly Dictionary<byte, int> HunterKillsByNian = [];
     private static byte FinalBlowHunterId = byte.MaxValue;
     private static readonly Dictionary<byte, byte> SyncedItemStatuses = [];
+    // The high bit means storm used for Nian, or a held flashbang for hunters.
+    private const int SpecialItemStatus = 128;
     private static float TimeToItemWave;
 
     private static void SetupItemOptions(TabGroup tab, Color color)
     {
         const CustomGameMode mode = CustomGameMode.NianHunt;
-        ItemsEnabledOption = new BooleanOptionItem(69_227_024, "NianHunt.ItemsEnabled", true, tab)
+        ItemsEnabledOption = new BooleanOptionItem(86_527_024, "NianHunt.ItemsEnabled", true, tab)
             .SetHeader(true).SetColor(color).SetGameMode(mode);
-        ItemCountOption = new IntegerOptionItem(69_227_025, "NianHunt.ItemCount", new(1, 12, 1), 6, tab)
+        ItemCountOption = new IntegerOptionItem(86_527_025, "NianHunt.ItemCount", new(1, 12, 1), 6, tab)
             .SetGameMode(mode).SetParent(ItemsEnabledOption).SetValueFormat(OptionFormat.Pieces);
-        ItemIntervalOption = new FloatOptionItem(69_227_026, "NianHunt.ItemInterval", new(0.25f, 10f, 0.25f), 1f, tab)
+        ItemIntervalOption = new FloatOptionItem(86_527_026, "NianHunt.ItemInterval", new(0.25f, 10f, 0.25f), 1f, tab)
             .SetGameMode(mode).SetParent(ItemsEnabledOption);
-        CakeHealOption = new IntegerOptionItem(69_227_027, "NianHunt.CakeHeal", new(1, 100, 1), 10, tab)
+        CakeHealOption = new IntegerOptionItem(86_527_027, "NianHunt.CakeHeal", new(1, 100, 1), 10, tab)
             .SetGameMode(mode).SetParent(ItemsEnabledOption).SetValueFormat(OptionFormat.Pieces);
-        IceDurationOption = new FloatOptionItem(69_227_028, "NianHunt.IceDuration", new(0.5f, 15f, 0.5f), 3f, tab)
+        IceDurationOption = new FloatOptionItem(86_527_028, "NianHunt.IceDuration", new(0.5f, 15f, 0.5f), 3f, tab)
             .SetGameMode(mode).SetParent(ItemsEnabledOption).SetValueFormat(OptionFormat.Seconds);
-        EnvelopeDurationOption = new IntegerOptionItem(69_227_029, "NianHunt.EnvelopeDuration", new(1, 30, 1), 8, tab)
+        EnvelopeDurationOption = new IntegerOptionItem(86_527_029, "NianHunt.EnvelopeDuration", new(1, 30, 1), 8, tab)
             .SetGameMode(mode).SetParent(ItemsEnabledOption).SetValueFormat(OptionFormat.Seconds);
-        LanternDurationOption = new IntegerOptionItem(69_227_030, "NianHunt.LanternDuration", new(1, 30, 1), 8, tab)
+        LanternDurationOption = new IntegerOptionItem(86_527_030, "NianHunt.LanternDuration", new(1, 30, 1), 8, tab)
             .SetGameMode(mode).SetParent(ItemsEnabledOption).SetValueFormat(OptionFormat.Seconds);
-        LanternSpeedOption = new FloatOptionItem(69_227_031, "NianHunt.LanternSpeed", new(1f, 2f, 0.05f), 1.25f, tab)
+        LanternSpeedOption = new FloatOptionItem(86_527_031, "NianHunt.LanternSpeed", new(1f, 2f, 0.05f), 1.25f, tab)
             .SetGameMode(mode).SetParent(ItemsEnabledOption).SetValueFormat(OptionFormat.Multiplier);
+        FlashbangDurationOption = new FloatOptionItem(86_527_038, "NianHunt.FlashbangDuration", new(0.5f, 15f, 0.5f), 3f, tab)
+            .SetGameMode(mode).SetParent(ItemsEnabledOption).SetValueFormat(OptionFormat.Seconds);
+
+        foreach (ItemKind kind in System.Enum.GetValues<ItemKind>())
+        {
+            ItemSpawnWeights[kind] = new IntegerOptionItem(86_527_039 + (int)kind, $"NianHunt.SpawnWeight.{kind}", new(0, 100, 1), 100, tab)
+                .SetGameMode(mode).SetParent(ItemsEnabledOption);
+        }
     }
 
     private static void StartItemWaves()
@@ -74,8 +87,22 @@ public static partial class NianHunt
     {
         foreach (GroundItem item in GroundItems) item.Retire();
         GroundItems.Clear();
+
+        var weights = ItemSpawnWeights.Select(entry => (Kind: entry.Key, Weight: entry.Value.GetInt())).ToArray();
+        int totalWeight = weights.Sum(entry => entry.Weight);
+        if (totalWeight == 0) return;
+
         foreach (Vector2 position in ItemSpots.Distinct().OrderBy(_ => Random.value).Take(ItemCountOption.GetInt()))
-            GroundItems.Add(new GroundItem((ItemKind)Random.Range(0, 4), position));
+        {
+            int roll = Random.Range(0, totalWeight);
+            foreach ((ItemKind kind, int weight) in weights)
+            {
+                roll -= weight;
+                if (roll >= 0) continue;
+                GroundItems.Add(new GroundItem(kind, position));
+                break;
+            }
+        }
     }
 
     private static void UpdateItems()
@@ -172,11 +199,20 @@ public static partial class NianHunt
             case ItemKind.Lantern:
                 bool alreadyBoosted = LanternBoosts.TryGetValue(id, out var boost);
                 float baseSpeed = alreadyBoosted ? boost.BaseSpeed
+                    : StormSlows.TryGetValue(id, out var slow) ? slow.NormalSpeed
                     : Main.AllPlayerSpeed.GetValueOrDefault(id, Main.RealOptionsData.GetFloat(AmongUs.GameOptions.FloatOptionNames.PlayerSpeedMod));
                 LanternBoosts[id] = (now + LanternDurationOption.GetInt(), baseSpeed);
-                Main.AllPlayerSpeed[id] = baseSpeed * LanternSpeedOption.GetFloat();
-                player.MarkDirtySettings();
+                ApplyHunterItemSpeed(id, baseSpeed);
                 player.Notify(Translator.GetString("NianHunt.ItemLanternPicked"));
+                return true;
+            case ItemKind.Gatling:
+                if (!HeldGatlings.Add(id)) return false;
+                player.Notify(Translator.GetString("NianHunt.ItemGatlingPicked"));
+                return true;
+            case ItemKind.Flashbang:
+                if (!HeldFlashbangs.Add(id)) return false;
+                player.Notify(Translator.GetString("NianHunt.ItemFlashbangPicked"));
+                SyncState();
                 return true;
             default:
                 return false;
@@ -304,20 +340,24 @@ public static partial class NianHunt
     private static void RemoveLanternBoost(byte id)
     {
         if (!LanternBoosts.Remove(id, out var boost)) return;
-        Main.AllPlayerSpeed[id] = boost.BaseSpeed;
-        PlayerControl player = Utils.GetPlayerById(id);
-        if (player) player.MarkDirtySettings();
+        ApplyHunterItemSpeed(id, boost.BaseSpeed);
     }
 
     private static void ClearHunterItems(byte id)
     {
         HeldIceFirecrackers.Remove(id);
+        HeldFlashbangs.Remove(id);
         HeldEnvelopes.Remove(id);
+        HeldGatlings.Remove(id);
+        ActiveBursts.Remove(id);
         RemoveLanternBoost(id);
+        RemoveStormSlow(id);
+        ClearReducedVision(id);
     }
 
     private static void ResetItems()
     {
+        ResetStormEffects();
         if (AmongUsClient.Instance.AmHost)
         {
             foreach (GroundItem item in GroundItems) item.Retire();
@@ -330,6 +370,7 @@ public static partial class NianHunt
         LastAllowedNianPositions.Clear();
         NextBoundaryCorrection.Clear();
         HeldIceFirecrackers.Clear();
+        HeldFlashbangs.Clear();
         HeldEnvelopes.Clear();
         FrozenNians.Clear();
         EnvelopeNoticeUntil.Clear();
@@ -353,7 +394,8 @@ public static partial class NianHunt
     private static byte ItemStatus(byte id) => (byte)((HeldIceFirecrackers.Contains(id) ? 1 : 0)
         | (HeldEnvelopes.Contains(id) ? 2 : 0) | (LanternBoosts.ContainsKey(id) ? 4 : 0)
         | (FrozenNians.ContainsKey(id) ? 8 : 0) | (EnvelopeNoticeUntil.ContainsKey(id) ? 16 : 0)
-        | (CakeNoticeUntil.ContainsKey(id) ? 32 : 0));
+        | (CakeNoticeUntil.ContainsKey(id) ? 32 : 0) | (HeldGatlings.Contains(id) ? 64 : 0)
+        | (StormUsed.Contains(id) || HeldFlashbangs.Contains(id) ? SpecialItemStatus : 0));
 
     private static void WriteItemStatuses(List<object> data)
     {
@@ -388,6 +430,8 @@ public static partial class NianHunt
         if ((status & 1) != 0) items.Add(Translator.GetString("NianHunt.ItemIceLabel"));
         if ((status & 2) != 0) items.Add(Translator.GetString("NianHunt.ItemEnvelopeLabel"));
         if ((status & 4) != 0) items.Add(Translator.GetString("NianHunt.ItemLanternLabel"));
+        if ((status & 64) != 0) items.Add(Translator.GetString("NianHunt.ItemGatlingLabel"));
+        if ((status & SpecialItemStatus) != 0) items.Add(Translator.GetString("NianHunt.ItemFlashbangLabel"));
         return $"\n<color=#ffce67>{string.Join(" · ", items)}</color>";
     }
 
@@ -503,6 +547,8 @@ public static partial class NianHunt
                 ItemKind.Cake => "<size=115%><mark=#ad6935><color=#fff0ca>▰</color></mark></size>",
                 ItemKind.Ice => "<size=115%><color=#71ddff>✦</color></size>",
                 ItemKind.Envelope => EnvelopeSprite,
+                ItemKind.Gatling => "<size=115%><color=#ffc864>✦✦✦</color></size>",
+                ItemKind.Flashbang => FlashbangSprite,
                 _ => "<size=115%><mark=#ee4427><color=#ffd158>●</color></mark></size>"
             };
             Spawn(sprite, position);

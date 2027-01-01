@@ -2099,7 +2099,7 @@ internal static class ChatCommands
                         CustomHnS.SNS = false;
                     }
                     
-                    Options.GameMode.SetValue((int)winnerGM - 1, doSave: true, doSync: true);
+                    Options.SelectGameMode(winnerGM);
                 }
 
                 if (mPoll) Main.NormalOptions.MapId = (byte)MPollMaps[winnerIndex];

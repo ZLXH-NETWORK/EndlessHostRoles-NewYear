@@ -394,7 +394,7 @@ internal static class SetEverythingUpPatch
                 {
                     Color color = new(0.85f, 0.12f, 0.12f);
                     __instance.BackgroundBar.material.color = color;
-                    winnerText.text = CustomWinnerHolder.WinnerIds.Contains(NianHunt.NianPlayerId)
+                    winnerText.text = NianHunt.NianTeamWon
                         ? GetString("NianHunt.NianWin")
                         : GetString("NianHunt.HuntersWin");
                     winnerText.color = color;

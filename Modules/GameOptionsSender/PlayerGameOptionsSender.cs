@@ -32,7 +32,7 @@ public sealed class PlayerGameOptionsSender(PlayerControl player) : GameOptionsS
         {
             GameOptionsSender allSender = AllSenders[index];
 
-            if (allSender is PlayerGameOptionsSender sender && sender.player.PlayerId == playerId)
+            if (allSender is PlayerGameOptionsSender sender && sender.player && sender.player.PlayerId == playerId)
             {
                 sender.SetDirty();
                 break; // Only one sender can have the same player id
@@ -46,7 +46,7 @@ public sealed class PlayerGameOptionsSender(PlayerControl player) : GameOptionsS
         {
             GameOptionsSender allSender = AllSenders[index];
 
-            if (allSender is PlayerGameOptionsSender sender && sender.player.PlayerId == playerId)
+            if (allSender is PlayerGameOptionsSender sender && sender.player && sender.player.PlayerId == playerId)
             {
                 ForceWaitFrame = true;
                 sender.SendGameOptions();
@@ -59,78 +59,18 @@ public sealed class PlayerGameOptionsSender(PlayerControl player) : GameOptionsS
     public static DataFlagRateLimiter.QueuedAction SendAllImmediately()
     {
         if (AntiBlackout.SkipTasks && !AntiBlackout.AllowSyncSettings) return null;
-        
+        if (!GameManager.Instance) return null;
+
         ForceWaitFrame = true;
-        
-        if (PackedWriterMessages > 0 && PackedWriter != null)
+        var previousFlush = FlushPackedWriter();
+        EnsurePackedWriter();
+        for (int index = 0; index < AllSenders.Count; index++)
         {
-            try
-            {
-                PackedWriter.EndMessage();
-                var capturedWriter = PackedWriter;
-                DataFlagRateLimiter.Enqueue(() =>
-                {
-                    AmongUsClient.Instance.SendOrDisconnect(capturedWriter);
-                    capturedWriter.Recycle();
-                }, cleanup: capturedWriter.Recycle);
-            }
-            catch
-            {
-                try { PackedWriter.Recycle(); }
-                catch { }
-            }
+            if (AllSenders[index] is not PlayerGameOptionsSender { IsDirty: true } sender || !sender.AmValid()) continue;
+            sender.IsDirty = false;
+            sender.SendGameOptions();
         }
-
-        PackedWriter = MessageWriter.Get(SendOption.Reliable);
-        PackedWriter.StartMessage(26);
-        PackedWriter.WritePacked(AmongUsClient.Instance.GameId);
-        PackedWriterMessages = 0;
-        
-        for (var index = 0; index < AllSenders.Count; index++)
-        {
-            GameOptionsSender allSender = AllSenders[index];
-
-            if (allSender is PlayerGameOptionsSender { IsDirty: true } sender)
-            {
-                sender.SendGameOptions();
-                sender.IsDirty = false;
-            }
-        }
-
-        DataFlagRateLimiter.QueuedAction qa = null;
-        
-        if (PackedWriter != null)
-        {
-            if (PackedWriterMessages > 0)
-            {
-                try
-                {
-                    PackedWriter.EndMessage();
-                    Logger.Info($"PackedWriter flush queued - Length: {PackedWriter.Length}, Messages: {PackedWriterMessages}", "SendAllImmediately");
-                    var capturedWriter = PackedWriter;
-                    qa = DataFlagRateLimiter.Enqueue(() =>
-                    {
-                        AmongUsClient.Instance.SendOrDisconnect(capturedWriter);
-                        capturedWriter.Recycle();
-                        Logger.Info("PackedWriter flush queue finished and sent", "SendAllImmediately");
-                    }, cleanup: capturedWriter.Recycle);
-                }
-                catch
-                {
-                    try { PackedWriter.Recycle(); }
-                    catch { }
-                }
-            }
-            else
-            {
-                PackedWriter.Recycle();
-            }
-        }
-
-        PackedWriter = null;
-        PackedWriterMessages = 0;
-
-        return qa;
+        return FlushPackedWriter() ?? previousFlush;
     }
 
     public static void SetDirtyToAll()
@@ -208,98 +148,55 @@ public sealed class PlayerGameOptionsSender(PlayerControl player) : GameOptionsS
 
     protected override IEnumerator SendGameOptionsAsync()
     {
-        if (player.AmOwner)
+        GameManager game = GameManager.Instance;
+        yield return WaitFrameIfNecessary();
+        if (!game || GameManager.Instance != game || !AmValid()) yield break;
+
+        if (!player.AmOwner && GameStates.InGame) EnsurePackedWriter();
+        if (!player.AmOwner && PackedWriter != null
+            && (PackedWriter.Length > 1000 || PackedWriterMessages >= AmongUsClient.Instance.GetMaxMessagePackingLimit()))
         {
-            IGameOptions opt = BuildGameOptions();
-
-            if (GameManager.Instance?.LogicComponents != null)
-            {
-                foreach (GameLogicComponent com in GameManager.Instance.LogicComponents)
-                {
-                    if (com is LogicOptions lo)
-                        lo.SetGameOptions(opt);
-
-                    yield return WaitFrameIfNecessary();
-                }
-            }
-
-            GameOptionsManager.Instance.CurrentGameOptions = opt;
+            var flush = FlushPackedWriter();
+            if (flush != null) yield return flush.Wait();
+            if (!game || GameManager.Instance != game || !AmValid()) yield break;
+            if (GameStates.InGame) EnsurePackedWriter();
         }
-        else
-            yield return base.SendGameOptionsAsync();
+
+        // Build from current settings only after the last yield, not before an immediate sync can run.
+        SendGameOptions();
     }
-    
+
     protected override IEnumerator SendOptionsArrayAsync(byte[] optionArray, byte logicOptionsIndex)
     {
-        if (PackedWriter == null) yield break;
-        
-        if (PackedWriter.Length > 1000 || PackedWriterMessages >= AmongUsClient.Instance.GetMaxMessagePackingLimit())
-        {
-            PackedWriter.EndMessage();
-            var qa = DataFlagRateLimiter.Enqueue(() => AmongUsClient.Instance.SendOrDisconnect(PackedWriter));
-            yield return qa.Wait();
-            Logger.Info($"PackedWriter flush finished - Length: {PackedWriter.Length}, Messages: {PackedWriterMessages}", "SendOptionsArrayAsync");
-            PackedWriterMessages = 0;
-            
-            if (qa.Dropped)
-            {
-                PackedWriter.Recycle();
-                PackedWriter = null;
-                Main.Instance.StopCoroutine(ActiveCoroutine);
-                ActiveCoroutine = null;
-                yield return null;
-                yield break;
-            }
-
-            PackedWriter.Clear(SendOption.Reliable);
-            PackedWriter.StartMessage(26);
-            PackedWriter.WritePacked(AmongUsClient.Instance.GameId);
-        }
-
-        yield return WaitFrameIfNecessary();
-        
-        PackedWriterMessages++;
-        
-        PackedWriter.StartMessage(6);
-        {
-            PackedWriter.Write(AmongUsClient.Instance.GameId);
-            PackedWriter.WritePacked(player.OwnerId);
-
-            PackedWriter.StartMessage(1);
-            {
-                PackedWriter.WritePacked(GameManager.Instance.NetId);
-                PackedWriter.StartMessage(logicOptionsIndex);
-                {
-                    PackedWriter.WriteBytesAndSize(optionArray);
-                }
-                PackedWriter.EndMessage();
-            }
-            PackedWriter.EndMessage();
-        }
-        PackedWriter.EndMessage();
-        
-        Logger.Info($"PackedWriter message write complete - Length: {PackedWriter.Length}, Messages: {PackedWriterMessages}", "SendOptionsArrayAsync");
+        SendOptionsArray(optionArray, logicOptionsIndex);
+        yield break;
     }
-    
+
     protected override void SendOptionsArray(byte[] optionArray, byte logicOptionsIndex)
     {
         if (AntiBlackout.SkipTasks && !AntiBlackout.AllowSyncSettings) return;
         
         if (PackedWriter == null) // Single write
         {
+            GameManager game = GameManager.Instance;
+            if (!game || !AmValid()) return;
+            int ownerId = player.OwnerId;
+            int gameId = AmongUsClient.Instance.GameId;
             Logger.Info("Enqueue complete for single write", "SendOptionsArray");
             DataFlagRateLimiter.Enqueue(() =>
             {
+                if (!game || GameManager.Instance != game || AmongUsClient.Instance.GameId != gameId
+                    || !AmValid() || player.OwnerId != ownerId) return;
                 MessageWriter writer = MessageWriter.Get(SendOption.Reliable);
 
                 writer.StartMessage(6);
                 {
-                    writer.Write(AmongUsClient.Instance.GameId);
-                    writer.WritePacked(player.OwnerId);
+                    writer.Write(gameId);
+                    writer.WritePacked(ownerId);
 
                     writer.StartMessage(1);
                     {
-                        writer.WritePacked(GameManager.Instance.NetId);
+                        writer.WritePacked(game.NetId);
                         writer.StartMessage(logicOptionsIndex);
                         {
                             writer.WriteBytesAndSize(optionArray);
@@ -320,27 +217,8 @@ public sealed class PlayerGameOptionsSender(PlayerControl player) : GameOptionsS
         
         if (PackedWriter.Length > 1000 || PackedWriterMessages >= AmongUsClient.Instance.GetMaxMessagePackingLimit())
         {
-            try
-            {
-                PackedWriter.EndMessage();
-                Logger.Info($"PackedWriter flush queued - Length: {PackedWriter.Length}, Messages: {PackedWriterMessages}", "SendOptionsArray");
-                var capturedWriter = PackedWriter;
-                DataFlagRateLimiter.Enqueue(() =>
-                {
-                    AmongUsClient.Instance.SendOrDisconnect(capturedWriter);
-                    capturedWriter.Recycle();
-                    Logger.Info("PackedWriter flush queue finished and sent", "SendOptionsArray");
-                }, cleanup: capturedWriter.Recycle);
-            }
-            catch
-            {
-                try { PackedWriter.Recycle(); }
-                catch { }
-            }
-            PackedWriterMessages = 0;
-            PackedWriter = MessageWriter.Get(SendOption.Reliable);
-            PackedWriter.StartMessage(26);
-            PackedWriter.WritePacked(AmongUsClient.Instance.GameId);
+            FlushPackedWriter();
+            EnsurePackedWriter();
         }
 
         PackedWriterMessages++;
@@ -384,11 +262,6 @@ public sealed class PlayerGameOptionsSender(PlayerControl player) : GameOptionsS
             Main.RealOptionsData ??= new(GameOptionsManager.Instance.CurrentGameOptions);
 
             IGameOptions opt = BasedGameOptions;
-            if (Options.CurrentGameMode == CustomGameMode.NianHunt)
-            {
-                AURoleOptions.PhantomCooldown = NianHunt.GetVanishCooldown(player.PlayerId);
-                AURoleOptions.PhantomDuration = 0.1f;
-            }
             AURoleOptions.SetOpt(opt);
             PlayerState state = Main.PlayerStates[player.PlayerId];
             opt.BlackOut(state.IsBlackOut);
@@ -426,12 +299,6 @@ public sealed class PlayerGameOptionsSender(PlayerControl player) : GameOptionsS
                 {
                     Snowdown.ApplyGameOptions();
                     goto case CustomGameMode.RoomRush;
-                }
-                case CustomGameMode.NianHunt:
-                {
-                    AURoleOptions.PhantomCooldown = NianHunt.GetVanishCooldown(player.PlayerId);
-                    AURoleOptions.PhantomDuration = 0.1f;
-                    break;
                 }
                 case CustomGameMode.DoomTag:
                 {
@@ -902,6 +769,9 @@ public sealed class PlayerGameOptionsSender(PlayerControl player) : GameOptionsS
             {
                 AURoleOptions.PhantomCooldown = NianHunt.GetVanishCooldown(player.PlayerId);
                 AURoleOptions.PhantomDuration = 0.1f;
+                if (NianHunt.IsOpeningMovementLocked(player.PlayerId))
+                    opt.SetFloat(FloatOptionNames.PlayerSpeedMod, 0f);
+                NianHunt.ApplyVisionOptions(opt, player.PlayerId);
             }
 
             AURoleOptions.ShapeshifterCooldown = Mathf.Max(1f, AURoleOptions.ShapeshifterCooldown);

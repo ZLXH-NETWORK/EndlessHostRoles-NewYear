@@ -326,7 +326,12 @@ internal static class CheckMurderPatch
                         return false;
                 }
 
-                bool CheckMurder() => target.Is(CustomRoles.Fragile) || Ambusher.FragilePlayers.ContainsKey(target.PlayerId) || Main.PlayerStates[killer.PlayerId].Role.OnCheckMurder(killer, target);
+                bool CheckMurder()
+                {
+                    RoleBase role = Main.PlayerStates[killer.PlayerId].Role;
+                    if (role is LionDancer or Caishen) return role.OnCheckMurder(killer, target);
+                    return target.Is(CustomRoles.Fragile) || Ambusher.FragilePlayers.ContainsKey(target.PlayerId) || role.OnCheckMurder(killer, target);
+                }
             }
 
             if (!killer.RpcCheckAndMurder(target, true)) return false;
@@ -447,6 +452,7 @@ internal static class CheckMurderPatch
 
         if (Romantic.PartnerId == target.PlayerId && Romantic.IsPartnerProtected ||
             Medic.OnAnyoneCheckMurder(killer, target) ||
+            LionDancer.IsProtected(target) ||
             Randomizer.IsShielded(target) ||
             Aid.ShieldedPlayers.ContainsKey(target.PlayerId) ||
             Blessed.ShieldActive != null && Blessed.ShieldActive.Contains(target.PlayerId) ||
@@ -869,6 +875,12 @@ internal static class ShapeshiftPatch
 
         if (!shapeshifter || !target) return true;
 
+        if ((meetingSS || shapeshifter.PlayerId != target.PlayerId) && NewYearNian.IsRoarBlocked(shapeshifter))
+        {
+            shapeshifter.RpcRejectShapeshift();
+            return false;
+        }
+
         Logger.Info($"{shapeshifter.GetNameWithRole()} => {target.GetNameWithRole()}", "Shapeshift");
 
         if (AmongUsClient.Instance.AmHost && meetingSS)
@@ -940,7 +952,7 @@ internal static class ShapeshiftPatch
         if (!shapeshifting && !shapeshifter.Is(CustomRoles.Glitch) && isSSneeded)
             LateTask.New(() => Main.Instance.StartCoroutine(NotifyEveryoneAsync()), 1.2f, "ShapeShiftNotify");
 
-        if (!(shapeshifting && doSSwithoutAnim) && !isSSneeded && !Swapster.FirstSwapTarget.ContainsKey(shapeshifter.PlayerId) && !Transporter.FirstSwapTarget.ContainsKey(shapeshifter.PlayerId) && !Transposer.FirstSwapTarget.ContainsKey(shapeshifter.PlayerId))
+        if (role != CustomRoles.NewYearNian && !(shapeshifting && doSSwithoutAnim) && !isSSneeded && !Swapster.FirstSwapTarget.ContainsKey(shapeshifter.PlayerId) && !Transporter.FirstSwapTarget.ContainsKey(shapeshifter.PlayerId) && !Transposer.FirstSwapTarget.ContainsKey(shapeshifter.PlayerId))
             LateTask.New(shapeshifter.RpcResetAbilityCooldown, 0.01f, log: false);
 
         if (!isSSneeded)
@@ -2007,6 +2019,7 @@ internal static class FixedUpdatePatch
             AdditionalSuffixes.Clear();
 
             if (self) AdditionalSuffixes.Add(CustomTeamManager.GetSuffix(seer));
+            if (self) AdditionalSuffixes.Add(LocateArrow.GetNewYearSignals(seer));
 
             AdditionalSuffixes.Add(AFKDetector.GetSuffix(seer, target));
             
@@ -2428,6 +2441,8 @@ internal static class EnterVentPatch
 
         if (!pc.CanUseVent(__instance.Id) && Options.CurrentGameMode is CustomGameMode.Standard or CustomGameMode.HideAndSeek && !pc.Is(CustomRoles.Nimble) && !pc.Is(CustomRoles.Bloodlust))
             pc.MyPhysics?.RpcExitVent(__instance.Id);
+        else if (pc.Is(CustomRoles.FirecrackerBearer))
+            FirecrackerBearer.OnEnterVent(pc, __instance);
 
         if (pc.Is(CustomRoles.Unlucky))
         {

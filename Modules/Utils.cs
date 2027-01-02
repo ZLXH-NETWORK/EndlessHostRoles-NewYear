@@ -2970,6 +2970,7 @@ public static class Utils
 
                 if (!forMeeting)
                 {
+                    AdditionalSuffixes.Add(LocateArrow.GetNewYearSignals(seer));
                     if (Main.AbilityCD.TryGetValue(seer.PlayerId, out (long StartTimeStamp, int TotalCooldown) time))
                     {
                         long remainingCD = time.TotalCooldown - (now - time.StartTimeStamp) + 1;

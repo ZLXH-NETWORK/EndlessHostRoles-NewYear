@@ -60,6 +60,7 @@ public static class PhantomRolePatch
         RoleBase roleBase = Main.PlayerStates[phantom.PlayerId].Role;
 
         bool rejected = phantom.Is(CustomRoles.Trainee) && MeetingStates.FirstMeeting
+            || NewYearNian.IsRoarBlocked(phantom)
             || !Rhapsode.CheckAbilityUse(phantom) || Stasis.IsTimeFrozen || TimeMaster.Rewinding
             || IntroCutsceneDestroyPatch.PreventKill;
         if (rejected)

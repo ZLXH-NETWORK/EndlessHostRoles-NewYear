@@ -137,6 +137,17 @@ public static class GuessManager
 
                 if (target)
                 {
+                    if (role == CustomRoles.Caishen)
+                    {
+                        ShowMessage("Caishen.CannotGuess");
+                        return true;
+                    }
+                    if (NewYearNian.IsRoarBlocked(pc))
+                    {
+                        ShowMessage("NewYearNian.Blocked");
+                        return true;
+                    }
+
                     Main.GuesserGuessed.TryAdd(pc.PlayerId, 0);
                     Main.GuesserGuessedMeeting.TryAdd(pc.PlayerId, 0);
 
@@ -1079,6 +1090,8 @@ public static class GuessManager
     {
         if (role is CustomRoles.GM or CustomRoles.NotAssigned )
             return false;
+
+        if (role == CustomRoles.Caishen) return specificRoleChoosing;
 
         if (role is
                 CustomRoles.Ankylosaurus or

@@ -8,6 +8,7 @@ namespace EHR;
 
 internal static class LocateArrow
 {
+    private const float NewYearSignalDuration = 8f;
     private static readonly Dictionary<ArrowInfo, string> LocateArrows = [];
 
     private static readonly string[] Arrows =
@@ -41,6 +42,9 @@ internal static class LocateArrow
             case 3:
                 RemoveAllTarget(reader.ReadByte());
                 break;
+            case 4:
+                Add(reader.ReadByte(), reader.ReadVector3(), newYearSignal: true);
+                break;
         }
     }
 
@@ -49,18 +53,29 @@ internal static class LocateArrow
     /// </summary>
     /// <param name="seer"></param>
     /// <param name="locate"></param>
-    public static void Add(byte seer, Vector3 locate)
+    public static void Add(byte seer, Vector3 locate, bool newYearSignal = false)
     {
-        if (Main.PlayerStates.TryGetValue(seer, out var state) && state.SubRoles.Contains(CustomRoles.Blind)) return;
+        if (!newYearSignal && Main.PlayerStates.TryGetValue(seer, out var state) && state.SubRoles.Contains(CustomRoles.Blind)) return;
 
-        ArrowInfo arrowInfo = new(seer, locate);
-
-        if (!LocateArrows.Any(a => a.Key.Equals(arrowInfo)))
+        ArrowInfo arrowInfo = new(seer, locate, newYearSignal);
+        ArrowInfo existing = LocateArrows.Keys.FirstOrDefault(key => key.Equals(arrowInfo));
+        if (existing == null)
         {
             LocateArrows[arrowInfo] = "・";
-            Utils.SendRPC(CustomRPC.Arrow, false, 1, seer, locate);
             Logger.Info($"New locate arrow: {seer} ({seer.GetPlayer()?.GetRealName()}) => {locate}", "LocateArrow");
         }
+        else if (newYearSignal)
+            existing.Until = arrowInfo.Until;
+        else
+            return;
+
+        Utils.SendRPC(CustomRPC.Arrow, false, newYearSignal ? 4 : 1, seer, locate);
+    }
+
+    public static void AddNewYearSignal(PlayerControl seer, Vector3 position)
+    {
+        Add(seer.PlayerId, position, newYearSignal: true);
+        Utils.NotifyRoles(SpecifySeer: seer, ForceLoop: false, SpecifyTarget: seer);
     }
 
     /// <summary>
@@ -85,7 +100,7 @@ internal static class LocateArrow
     /// <param name="seer"></param>
     public static void RemoveAllTarget(byte seer)
     {
-        List<ArrowInfo> removeList = new(LocateArrows.Keys.Where(k => k.From == seer));
+        List<ArrowInfo> removeList = new(LocateArrows.Keys.Where(k => k.From == seer && !k.NewYearSignal));
         if (removeList.Count == 0) return;
         removeList.ForEach(a => LocateArrows.Remove(a));
         Utils.SendRPC(CustomRPC.Arrow, false, 3, seer);
@@ -99,7 +114,15 @@ internal static class LocateArrow
     /// <returns></returns>
     public static string GetArrows(PlayerControl seer)
     {
-        return LocateArrows.Keys.Where(ai => ai.From == seer.PlayerId).Aggregate(string.Empty, (current, arrowInfo) => current + LocateArrows[arrowInfo]);
+        return LocateArrows.Keys.Where(ai => ai.From == seer.PlayerId && !ai.NewYearSignal).Aggregate(string.Empty, (current, arrowInfo) => current + LocateArrows[arrowInfo]);
+    }
+
+    public static string GetNewYearSignals(PlayerControl seer)
+    {
+        if (LocateArrows.Count == 0 || Options.CurrentGameMode != CustomGameMode.Standard || !GameStates.IsInTask) return string.Empty;
+        string arrows = string.Concat(LocateArrows.Where(entry => entry.Key.From == seer.PlayerId && entry.Key.NewYearSignal
+            && entry.Key.Until > Time.time).Select(entry => entry.Value));
+        return arrows.Length == 0 ? string.Empty : $"<color=#ff9540>{arrows}</color>";
     }
 
     /// <summary>
@@ -142,7 +165,7 @@ internal static class LocateArrow
             ArrowInfo arrowInfo = ArrowList[arrowId];
             Vector3 loc = arrowInfo.To;
 
-            if (seerIsDead)
+            if (seerIsDead || arrowInfo.NewYearSignal && Time.time >= arrowInfo.Until)
             {
                 LocateArrows.Remove(arrowInfo);
                 update = true;
@@ -180,14 +203,16 @@ internal static class LocateArrow
         if (update) Utils.NotifyRoles(SpecifySeer: seer, ForceLoop: false, SpecifyTarget: seer);
     }
 
-    private class ArrowInfo(byte from, Vector3 to)
+    private class ArrowInfo(byte from, Vector3 to, bool newYearSignal = false)
     {
         public readonly byte From = from;
         public readonly Vector3 To = to;
+        public readonly bool NewYearSignal = newYearSignal;
+        public float Until = newYearSignal ? Time.time + NewYearSignalDuration : 0f;
 
         public bool Equals(ArrowInfo obj)
         {
-            return From == obj.From && To == obj.To;
+            return From == obj.From && To == obj.To && NewYearSignal == obj.NewYearSignal;
         }
 
         public override string ToString()

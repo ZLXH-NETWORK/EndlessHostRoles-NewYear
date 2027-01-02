@@ -531,6 +531,11 @@ public enum CustomRoles
     // New Year fork roles (after upstream roles to preserve their IDs)
     NianHuntPlayer,
     LiuDeHua,
+    LionDancer,
+    NewYearNian,
+    Caishen,
+    VigilKeeper,
+    KitchenGod,
 
 
     // Sub-role after 500
@@ -657,5 +662,6 @@ public enum CustomRoles
     Warden, // Ghost role
     Watcher,
     Workhorse,
-    Youtuber
+    Youtuber,
+    FirecrackerBearer
 }

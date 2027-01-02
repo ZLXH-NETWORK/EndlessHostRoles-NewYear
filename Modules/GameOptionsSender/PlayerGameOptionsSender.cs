@@ -765,6 +765,9 @@ public sealed class PlayerGameOptionsSender(PlayerControl player) : GameOptionsS
 
             MeetingTimeManager.ApplyGameOptions(opt);
 
+            if (Options.CurrentGameMode == CustomGameMode.Standard)
+                Caishen.ApplyGiftSpeed(opt, player.PlayerId);
+
             if (Options.CurrentGameMode == CustomGameMode.NianHunt)
             {
                 AURoleOptions.PhantomCooldown = NianHunt.GetVanishCooldown(player.PlayerId);

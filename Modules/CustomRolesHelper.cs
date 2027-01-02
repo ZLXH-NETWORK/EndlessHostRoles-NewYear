@@ -279,6 +279,8 @@ internal static class CustomRolesHelper
                 CustomRoles.Whisperer => CustomRoles.Crewmate,
                 CustomRoles.Car => CustomRoles.Crewmate,
                 CustomRoles.LiuDeHua => CustomRoles.Crewmate,
+                CustomRoles.LionDancer or CustomRoles.Caishen or CustomRoles.VigilKeeper or CustomRoles.KitchenGod => CustomRoles.Crewmate,
+                CustomRoles.NewYearNian => CustomRoles.Shapeshifter,
                 CustomRoles.President => CustomRoles.Crewmate,
                 CustomRoles.Oxyman => CustomRoles.Engineer,
                 CustomRoles.Chef => CustomRoles.Crewmate,
@@ -508,6 +510,7 @@ internal static class CustomRolesHelper
                 // Nian Hunt
                 CustomRoles.NianHuntPlayer => RoleTypes.Phantom,
                 // Standard
+                CustomRoles.LionDancer or CustomRoles.Caishen => RoleTypes.Impostor,
                 CustomRoles.Sheriff => UsePets && Sheriff.UsePet.GetBool() ? RoleTypes.GuardianAngel : RoleTypes.Impostor,
                 CustomRoles.Crusader => UsePets && Crusader.UsePet.GetBool() ? RoleTypes.GuardianAngel : RoleTypes.Impostor,
                 CustomRoles.CopyCat => UsePets && CopyCat.UsePet.GetBool() ? RoleTypes.GuardianAngel : RoleTypes.Impostor,
@@ -757,6 +760,7 @@ internal static class CustomRolesHelper
             return role == CustomRoles.DoubleAgent && (!Options.IsLoaded || !Main.IntroDestroyed) || role is
                 CustomRoles.Impostor or
                 CustomRoles.ImpostorEHR or
+                CustomRoles.NewYearNian or
                 CustomRoles.Phantom or
                 CustomRoles.PhantomEHR or
                 CustomRoles.Shapeshifter or
@@ -1095,6 +1099,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Swapster or
                 CustomRoles.Transposer or
                 CustomRoles.Echo or
+                CustomRoles.NewYearNian or
                 CustomRoles.Hangman or
                 CustomRoles.Generator;
         }
@@ -1290,6 +1295,7 @@ internal static class CustomRolesHelper
                 CustomRoles.ClockBlocker => RoleOptionType.Impostor_Support,
                 CustomRoles.Commander => RoleOptionType.Impostor_Support,
                 CustomRoles.Consort => RoleOptionType.Impostor_Support,
+                CustomRoles.NewYearNian => RoleOptionType.Impostor_Support,
                 CustomRoles.Framer => RoleOptionType.Impostor_Support,
                 CustomRoles.Deathpact => RoleOptionType.Impostor_Support,
                 CustomRoles.Devourer => RoleOptionType.Impostor_Support,
@@ -1445,6 +1451,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Hacker => RoleOptionType.Crewmate_Investigate,
                 CustomRoles.Observer => RoleOptionType.Crewmate_Investigate,
                 CustomRoles.Oracle => RoleOptionType.Crewmate_Investigate,
+                CustomRoles.VigilKeeper or CustomRoles.KitchenGod => RoleOptionType.Crewmate_Investigate,
                 CustomRoles.Perceiver => RoleOptionType.Crewmate_Investigate,
                 CustomRoles.Psychic => RoleOptionType.Crewmate_Investigate,
                 CustomRoles.Rabbit => RoleOptionType.Crewmate_Investigate,
@@ -1491,6 +1498,7 @@ internal static class CustomRolesHelper
                 CustomRoles.Mathematician => RoleOptionType.Crewmate_Support,
                 CustomRoles.Mechanic => RoleOptionType.Crewmate_Support,
                 CustomRoles.Medic => RoleOptionType.Crewmate_Support,
+                CustomRoles.LionDancer or CustomRoles.Caishen => RoleOptionType.Crewmate_Support,
                 CustomRoles.Merchant => RoleOptionType.Crewmate_Support,
                 CustomRoles.Monarch => RoleOptionType.Crewmate_Support,
                 CustomRoles.Negotiator => RoleOptionType.Crewmate_Support,
@@ -1949,6 +1957,7 @@ internal static class CustomRolesHelper
             CustomRoles.Disco when pc.GetCustomRole() is CustomRoles.Chameleon or CustomRoles.Swooper or CustomRoles.Wraith or CustomRoles.Alchemist or CustomRoles.Doppelganger => false,
             CustomRoles.Egoist when pc.Is(CustomRoles.Gangster) => false,
             CustomRoles.Nimble when pc.GetCustomRole() is CustomRoles.Oxyman or CustomRoles.EngineerEHR or CustomRoles.Mechanic or CustomRoles.ScientistEHR or CustomRoles.Doctor or CustomRoles.Tracefinder or CustomRoles.Sunnyboy => false,
+            CustomRoles.FirecrackerBearer when !FirecrackerBearer.CanReceive(pc) => false,
             CustomRoles.Magnet when pc.Is(Team.Impostor) => false,
             CustomRoles.Swift when pc.Is(CustomRoles.Magnet) => false,
             CustomRoles.Oblivious when pc.Is(CustomRoles.Amnesiac) && Amnesiac.RememberMode.GetValue() == 0 => false,

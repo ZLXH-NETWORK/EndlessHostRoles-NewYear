@@ -116,6 +116,8 @@ internal static class ExternalRpcPetPatch
             )
             return;
 
+        if (NewYearNian.IsRoarBlocked(pc)) return;
+
         if (Options.CurrentGameMode == CustomGameMode.CaptureTheFlag)
         {
             CaptureTheFlag.TryPickUpFlag(pc);

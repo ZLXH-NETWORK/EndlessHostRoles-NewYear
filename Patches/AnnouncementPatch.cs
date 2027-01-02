@@ -89,6 +89,7 @@ public static class ModNewsFetcher
 [HarmonyPatch]
 public static class ModNewsHistory
 {
+    private const int EHRNNewsNumber = 49_271_001;
     public static List<ModNews> AllModNews = [];
 
     public static bool Prepare()
@@ -104,14 +105,20 @@ public static class ModNewsHistory
     public static void SetModAnnouncements(ref Announcement[] aRange)
 #endif
     {
-        if (AllModNews.Count == 0)
+        ModNews localUpdate = new()
         {
-            Logger.Warn("No mod news loaded.", "ModNewsHistory");
-            return;
-        }
+            Number = EHRNNewsNumber,
+            Date = "2027-01-01T12:00:00Z",
+            Title = string.Format(Translator.GetString("EHRN.Announcement.Title"), Main.PluginVersion),
+            SubTitle = Main.PluginDisplayVersion,
+            ShortTitle = $"EHRN v{Main.PluginVersion}",
+            Text = Translator.GetString("EHRN.Announcement.Body")
+        };
 
         List<Announcement> finalAllNews = AllModNews.ConvertAll(n => n.ToAnnouncement());
-        finalAllNews.AddRange(aRange.Where(news => AllModNews.All(x => x.Number != news.Number)));
+        finalAllNews.RemoveAll(news => news.Number == EHRNNewsNumber);
+        finalAllNews.Add(localUpdate.ToAnnouncement());
+        finalAllNews.AddRange(aRange.Where(news => news.Number != EHRNNewsNumber && AllModNews.All(x => x.Number != news.Number)));
         finalAllNews.Sort((a1, a2) => DateTime.Compare(DateTime.Parse(a2.Date), DateTime.Parse(a1.Date)));
 
         aRange = finalAllNews.ToArray();
